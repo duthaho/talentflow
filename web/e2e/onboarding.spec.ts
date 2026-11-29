@@ -20,8 +20,9 @@ function utcDate(offsetDays: number): string {
 }
 
 // The documented compensation demo (docs/onboarding.md): set the step, then recreate only the worker.
+// --no-deps matters: recreating flagd as a dependency turns the gate off until flagd is back.
 function recreateOnboardingWorker(fault: string) {
-  execFileSync("docker", ["compose", "up", "--detach", "--force-recreate", "--wait", "onboarding-worker"], {
+  execFileSync("docker", ["compose", "up", "--detach", "--no-deps", "--force-recreate", "--wait", "onboarding-worker"], {
     cwd: REPO,
     stdio: "inherit",
     env: { ...process.env, ONBOARDING_FAULT_INJECTION: fault },
@@ -69,9 +70,19 @@ function step(page: Page, label: string): Locator {
   return panel(page).getByRole("list", { name: "Onboarding steps" }).getByRole("listitem").filter({ hasText: label });
 }
 
+async function expectOnboardingGateOn(page: Page) {
+  await expect
+    .poll(async () => {
+      const response = await page.request.get("/api/tf/v1/me");
+      return response.ok() ? ((await response.json()) as { features: { onboarding: boolean } }).features.onboarding : false;
+    }, { timeout: 30_000, intervals: [500] })
+    .toBe(true);
+}
+
 async function openCandidate(page: Page, candidateId: string) {
   await page.goto(`/candidates/${candidateId}`);
-  await expect(panel(page)).toBeVisible();
+  await expect(panel(page)).toHaveAttribute("aria-busy", "false");
+  await expect(panel(page).getByRole("list", { name: "Onboarding steps" })).toBeVisible();
 }
 
 async function expectNoControls(page: Page) {
@@ -83,6 +94,7 @@ test.describe.configure({ mode: "serial" });
 test("a recruiter hires with a start date and the panel shows every onboarding step succeed within 30 s", async ({ actor }) => {
   const recruiter = await actor("recruiter");
   await recruiter.goto("/candidates");
+  await expectOnboardingGateOn(recruiter);
   const candidate = await offerApproved(recruiter, await actor("manager"), await actor("admin"));
   await recruiter.goto(`/candidates?requisition=${candidate.requisitionId}`);
 
@@ -126,6 +138,8 @@ test("an injected provisioning fault compensates; an admin cancels one saga and 
   try {
     recreateOnboardingWorker("provision_account");
     faulty = true;
+    await expectOnboardingGateOn(recruiter);
+    await expectOnboardingGateOn(admin);
     const compensating = await offerApproved(recruiter, await actor("manager"), admin);
     const cancelling = await offerApproved(recruiter, await actor("manager"), admin);
     for (const candidate of [compensating, cancelling]) {
@@ -159,6 +173,7 @@ test("an injected provisioning fault compensates; an admin cancels one saga and 
 
     recreateOnboardingWorker("");
     faulty = false;
+    await expectOnboardingGateOn(admin);
     await openCandidate(admin, compensating.id);
     const before = await saga(admin, compensating.id);
     const retry = admin.waitForResponse((res) => res.url().endsWith("/retry") && res.request().method() === "POST");

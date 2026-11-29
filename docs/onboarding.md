@@ -9,7 +9,9 @@ The hire remains `hired` even if onboarding compensates.
 
 The panel reads `GET /v1/candidate-cases/{id}/onboarding` and refreshes every
 3 s while the saga is `running` or `compensating`, or while a hire in an enabled
-tenant waits for its saga. It shows each step's status, attempts, `last_error`
+tenant waits for its saga. That wait stops after 60 s, because a hire made
+before the gate was on, or skipped during a flagd outage, never gets a saga; the
+panel then says no onboarding was started and offers Refresh. It shows each step's status, attempts, `last_error`
 class, next attempt and undo status, plus the tasks. It shows no personal data.
 It is hidden only when `features.onboarding` is false and no saga exists.
 Retry and cancel buttons render only from the response's `actions`; the web
@@ -32,7 +34,9 @@ Configuration names: `KEYCLOAK_ADMIN_URL`, `KEYCLOAK_ONBOARDING_REALM`,
 The API does not load worker provisioning credentials.
 
 For a compensation demo, set `ONBOARDING_FAULT_INJECTION=provision_account` and
-recreate the worker with `docker compose up -d --force-recreate onboarding-worker`.
+recreate only the worker with
+`docker compose up -d --no-deps --force-recreate onboarding-worker`. Without
+`--no-deps`, Compose also recreates `flagd`, and the gate is off until it is back.
 Hire an approved candidate in an enabled tenant. The real retries remain
 10/30/120/300 seconds; compensation starts after all five attempts fail.
 The employee is removed, and the saga ends `compensated`. Clear the setting and

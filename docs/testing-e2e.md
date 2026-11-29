@@ -84,8 +84,12 @@ set it up through the real API. Hiring and everything after it use the browser.
   without the fault even when the test fails.
 
 The compensation scenario runs `docker compose` from `web/`'s parent, so export
-the same `COMPOSE_PROJECT_NAME` and `COMPOSE_FILE` as the stack. It recreates
-only `onboarding-worker`. Stale-version (`412`) and wrong-state (`409`) feedback
+the same `COMPOSE_PROJECT_NAME` and `COMPOSE_FILE` as the stack. It runs
+`docker compose up --detach --no-deps --force-recreate --wait onboarding-worker`,
+so only the worker is recreated; without `--no-deps`, `flagd` would restart and
+turn the onboarding gate off mid-test. Before hiring, both scenarios poll
+`/v1/me` until `features.onboarding` is true, and each candidate page waits for
+the panel to finish loading and show its steps. Stale-version (`412`) and wrong-state (`409`) feedback
 is covered by `onboarding-panel.test.tsx`, because forcing those races between two
 real admins would make the browser suite timing-dependent.
 
