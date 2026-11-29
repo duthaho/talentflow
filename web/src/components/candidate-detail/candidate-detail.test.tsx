@@ -48,7 +48,7 @@ async function settled() {
 
 async function renderAs(role: Role, options: Omit<Parameters<typeof fakeDetailBackend>[0], "permissions"> = {}, permissions = permissionsFor(role)) {
   const backend = fakeDetailBackend({ permissions: ROLE_PERMISSIONS[role], ...options });
-  render(<CandidateDetail api={backend.api} candidateCaseId={CASE.id} currentUserId="user-me" permissions={permissions} />);
+  render(<CandidateDetail api={backend.api} candidateCaseId={CASE.id} currentUserId="user-me" permissions={permissions} features={{ onboarding: false }} />);
   await settled();
   return backend;
 }
@@ -165,7 +165,7 @@ describe("CandidateDetail", () => {
       expect(within(panel("attachments")).getByText(/can't view or upload attachments/)).toBeInTheDocument();
       expect(within(panel("timeline")).getByText(/can't view the audit timeline/)).toBeInTheDocument();
       expect(panel("retention")).toBeNull();
-      expect(paths(backend)).toEqual(["GET /v1/candidate-cases/case-1"]);
+      expect(paths(backend)).toEqual(["GET /v1/candidate-cases/case-1", "GET /v1/candidate-cases/case-1/onboarding"]);
     });
 
     it("shows an auditor the timeline but not attachments or retention", async () => {

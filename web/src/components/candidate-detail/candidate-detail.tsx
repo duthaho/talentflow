@@ -14,20 +14,24 @@ import { useResource } from "@/lib/candidates/use-resource";
 
 import { AttachmentsPanel } from "./attachments-panel";
 import { AuditTimeline } from "./audit-timeline";
+import { OnboardingPanel } from "./onboarding-panel";
 import { NoAccess, Panel } from "./panel";
 import { RetentionPanel } from "./retention-panel";
 
 export type DetailPermissions = { attachments: boolean; audit: boolean; retention: boolean };
+export type DetailFeatures = { onboarding: boolean };
 
 export function CandidateDetail({
   candidateCaseId,
   currentUserId,
   permissions,
+  features,
   api: injectedApi,
 }: {
   candidateCaseId: string;
   currentUserId: string;
   permissions: DetailPermissions;
+  features: DetailFeatures;
   api?: ApiClient;
 }) {
   const api = useMemo(() => injectedApi ?? browserApi(), [injectedApi]);
@@ -88,6 +92,12 @@ export function CandidateDetail({
           )}
           <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
             <div className="space-y-6">
+              <OnboardingPanel
+                api={api}
+                candidateCaseId={candidateCaseId}
+                featureEnabled={features.onboarding}
+                hired={state.data.stage === "hired"}
+              />
               {permissions.attachments ? (
                 <AttachmentsPanel api={api} candidateCaseId={candidateCaseId} onUploaded={() => setTimelineRevision((value) => value + 1)} />
               ) : (

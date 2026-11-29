@@ -21,6 +21,7 @@ async function Detail({ candidateCaseId }: { candidateCaseId: string }) {
         audit: can(actor, "audit:read"),
         retention: can(actor, "retention:manage"),
       }}
+      features={{ onboarding: actor.features.onboarding }}
     />
   );
 }
