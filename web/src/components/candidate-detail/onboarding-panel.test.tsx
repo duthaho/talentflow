@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiProblem, CASE, fakeDetailBackend, onboardingSaga, sagaStep } from "../../../test/candidate-detail-fake";
 import { ROLE_PERMISSIONS } from "../../../test/role-permissions";
 import { CandidateDetail } from "./candidate-detail";
-import { OnboardingPanel, POLL_INTERVAL_MS } from "./onboarding-panel";
+import { OnboardingPanel, POLL_INTERVAL_MS, START_WAIT_POLLS } from "./onboarding-panel";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("next/link", () => ({
@@ -142,6 +142,22 @@ describe("OnboardingPanel", () => {
     const polls = onboardingRequests(backend).length;
     await act(() => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 3));
     expect(onboardingRequests(backend)).toHaveLength(polls);
+  });
+
+  it("stops waiting for a saga that never starts and offers a manual refresh", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const backend = await renderPanel();
+    for (let poll = 0; poll < START_WAIT_POLLS; poll++) await act(() => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS));
+    expect(await screen.findByText("No onboarding was started for this hire.")).toBeInTheDocument();
+    expect(screen.queryByText(/Onboarding is starting/)).not.toBeInTheDocument();
+    const reads = onboardingRequests(backend).length;
+    expect(reads).toBe(START_WAIT_POLLS + 1);
+    await act(() => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 5));
+    expect(onboardingRequests(backend)).toHaveLength(reads);
+
+    backend.setSaga(onboardingSaga());
+    await userEvent.click(within(panel()!).getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByLabelText("Onboarding status: Completed")).toBeInTheDocument();
   });
 
   it("shows a retryable error", async () => {

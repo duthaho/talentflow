@@ -30,6 +30,8 @@ import {
 import { Panel, PanelProblem } from "./panel";
 
 export const POLL_INTERVAL_MS = 3_000;
+// A hire made before the gate was on, or skipped during a flagd outage, never gets a saga (spec AC9, R6).
+export const START_WAIT_POLLS = 20;
 
 type State =
   | { status: "loading" }
@@ -75,6 +77,7 @@ export function OnboardingPanel({
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [pending, setPending] = useState<SagaAction | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [startPolls, setStartPolls] = useState(0);
   const generation = useRef(0);
 
   const fetchState = useCallback(async (): Promise<State> => {
@@ -99,13 +102,22 @@ export function OnboardingPanel({
     };
   }, [fetchState]);
 
-  const waitingForStart = state.status === "absent" && featureEnabled && hired;
+  const awaitingSaga = state.status === "absent" && featureEnabled && hired;
+  const waitingForStart = awaitingSaga && startPolls < START_WAIT_POLLS;
   const polling = (state.status === "ready" && isActive(state.saga.status)) || waitingForStart;
   useEffect(() => {
     if (!polling || pending) return;
-    const timer = setTimeout(() => void load(), POLL_INTERVAL_MS);
+    const timer = setTimeout(() => {
+      if (waitingForStart) setStartPolls((count) => count + 1);
+      void load();
+    }, POLL_INTERVAL_MS);
     return () => clearTimeout(timer);
-  }, [polling, pending, state, load]);
+  }, [polling, waitingForStart, pending, state, load]);
+
+  function refreshAbsent() {
+    setStartPolls(0);
+    void load();
+  }
 
   if (state.status === "absent" && !featureEnabled) return null;
 
@@ -161,8 +173,18 @@ export function OnboardingPanel({
       {state.status === "error" && <PanelProblem problem={state.problem} what="onboarding" onRetry={() => void load()} />}
       {state.status === "absent" && (
         <p className="text-sm text-muted-foreground">
-          {hired ? "Onboarding is starting. This panel updates automatically." : "Onboarding starts when the candidate is hired."}
+          {!hired
+            ? "Onboarding starts when the candidate is hired."
+            : waitingForStart
+              ? "Onboarding is starting. This panel updates automatically."
+              : "No onboarding was started for this hire."}
         </p>
+      )}
+      {awaitingSaga && !waitingForStart && (
+        <Button size="sm" variant="ghost" onClick={refreshAbsent}>
+          <RefreshCw aria-hidden />
+          Refresh
+        </Button>
       )}
       {feedback && (
         <p
