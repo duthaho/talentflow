@@ -36,6 +36,7 @@ export function toActor(me: CurrentActorResponse, session: Pick<StoredSession, "
     role: me.role,
     permissions: me.permissions.filter(isPermission),
     features: {
+      onboarding: me.features.onboarding,
       webhooks: { enabled: me.features.webhooks.enabled, deliveryPaused: me.features.webhooks.delivery_paused },
     },
   };
