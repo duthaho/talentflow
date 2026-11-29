@@ -137,7 +137,7 @@ flowchart LR
 | Retention | retention policy, legal hold, purge | implemented | bounded purge worker, anonymization |
 | Search | candidate full-text search and facets | **planned — stage 7** | event-fed OpenSearch projection, alias swap rebuild |
 | Webhooks | tenant-admin subscriptions, signed delivery, log/redelivery APIs | **implemented — DUTH-62**; admin UI DUTH-141 | [ADR-008](adr/008-outbound-webhooks.md), HMAC signing, encrypted keys, pinned egress, retry/dead-letter |
-| Onboarding saga | hire → employee record, account, day-1 tasks | **planned — stage 6** | process manager, compensation |
+| Onboarding saga | hire → employee record, account, day-1 tasks, notify; candidate-page panel | **implemented — DUTH-64** (API/worker DUTH-154, web DUTH-153) | [ADR-011](adr/011-onboarding-process-manager.md), process manager, leases as timers, reverse compensation, server-decided actions |
 | Feature flags | per-tenant/role targeting, kill switches | **planned — stage 6** | OpenFeature, flagd |
 | AI assistant | resume parsing, matching, feedback summary | **planned — stage 8** | LLM gateway port, guardrails, eval harness, pgvector |
 

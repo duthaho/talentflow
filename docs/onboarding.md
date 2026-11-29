@@ -1,8 +1,20 @@
 # Onboarding operations
 
-The API and worker implement stage 1 of [DUTH-64](specs/DUTH-64.md).
-The candidate page panel and browser E2E are planned for DUTH-153 (stage 2).
+The API and worker implement stage 1 of [DUTH-64](specs/DUTH-64.md). Stage 2
+(DUTH-153) adds the optional start date to the web hire dialog, the onboarding
+panel on the candidate page and the browser E2E (`web/e2e/onboarding.spec.ts`).
 The hire remains `hired` even if onboarding compensates.
+
+## Web panel
+
+The panel reads `GET /v1/candidate-cases/{id}/onboarding` and refreshes every
+3 s while the saga is `running` or `compensating`, or while a hire in an enabled
+tenant waits for its saga. It shows each step's status, attempts, `last_error`
+class, next attempt and undo status, plus the tasks. It shows no personal data.
+It is hidden only when `features.onboarding` is false and no saga exists.
+Retry and cancel buttons render only from the response's `actions`; the web
+does not decide who may act. Both send `If-Match` from the saga version and a
+fresh `Idempotency-Key`. A `412` or `409` shows an explanation and reloads the saga.
 
 ## Run locally
 
