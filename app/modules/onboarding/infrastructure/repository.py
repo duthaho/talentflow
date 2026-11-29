@@ -22,7 +22,7 @@ from app.modules.onboarding.domain.policy import (
 )
 from app.modules.onboarding.infrastructure.candidates import SqlCandidatesReader
 from app.modules.onboarding.infrastructure.models import Saga, Step, Task, Tombstone
-from app.modules.organization.persistence import Membership, Requisition
+from app.modules.onboarding.recipients import recipients_for
 
 logger = logging.getLogger(__name__)
 
@@ -212,7 +212,7 @@ class SqlAlchemySagaRepository:
             version=1,
             start_date=candidate.hire_start_date
             or (datetime.fromisoformat(event["time"]).astimezone(UTC).date() + timedelta(days=14)),
-            hired_by=event.get("actorid"),
+            hired_by=recipients_for(session).hire_actor(tenant, case),
             source_event_id=event["id"],
             correlation_id=event.get("correlationid"),
             started_at=now,
@@ -443,15 +443,7 @@ class SqlAlchemySagaRepository:
                 saga.erased_at = now
                 saga.warning = "candidate_erased"
                 return
-            requisition = session.get(Requisition, candidate.requisition_id)
-            recipients = list(
-                session.scalars(
-                    select(Membership.user_id).where(
-                        Membership.tenant_id == saga.tenant_id,
-                        Membership.user_id.in_([saga.hired_by, requisition.created_by]),
-                    )
-                )
-            )
+            recipients = recipients_for(session).resolve(saga.tenant_id, saga.candidate_case_id)
             if not recipients:
                 saga.warning = "no_recipients"
             for recipient in set(recipients):

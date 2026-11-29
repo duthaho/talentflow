@@ -107,6 +107,28 @@ only in logs), requiring the same owner to remove any stranded PII.
 
 ## Observe and verify
 
+### Broker trust and recipients (S6 / L1)
+
+Broker credentials do not authorize a recipient. S6 revalidates the tenant's
+case as hired and not erased. The hire actor is read from the latest matching
+`candidate_case.stage_transitioned` audit record whose `to_stage` is `hired`,
+scoped to that tenant and case; the event's `actorid` never selects a recipient.
+If that audit record is absent, only the requisition creator is eligible.
+The application recipient policy uses audit and authorization ports, backed by
+SQL adapters, so this rule is shared by the consumer, notify and email sender.
+
+Both recipients must remain tenant members. The hire actor must additionally
+hold `candidate:transition` when notify runs and again when the pending email is
+sent. The requisition creator remains independently eligible by membership,
+including when they are also the hire actor. Recipients are deduplicated. If
+notify finds none, the saga ends `completed_with_warnings` / `no_recipients`;
+otherwise it completes normally. A later revocation suppresses pending mail
+without changing an already completed saga. The sender resolves recipients from
+trusted records again, protecting queued deliveries and pre-fix saga rows too.
+This closes L1 without changing the event or database schema. Broker compromise
+can still trigger processing of an existing hire; broker access controls and
+the S6 case, erasure, flag and deduplication checks remain required.
+
 The worker exposes `/health/live`, `/health/ready`, `/metrics` on internal port
 8005. Metrics use bounded `status`, `step`, `outcome` labels:
 `talentflow_onboarding_sagas_total`, `talentflow_onboarding_step_attempts_total`,

@@ -105,6 +105,107 @@ def test_real_provisioning_and_mail(process, services):
         cleanup(process, services)
 
 
+def test_forged_actorid_cannot_redirect_real_onboarding_email(process, services):
+    from sqlalchemy import delete
+
+    from app.modules.audit.persistence import AuditEvent
+    from app.modules.organization.persistence import Membership, Requisition, Tenant, User
+
+    sessions, repo, _, _, now, original = process
+    with sessions.begin() as s:
+        s.execute(delete(Step))
+        s.execute(delete(Saga))
+        for user, role in (("forged", "recruiter"), ("creator", "hiring_manager")):
+            s.add(User(id=user, email=f"{user}@example.test"))
+            s.flush()
+            s.add(Membership(tenant_id=original["tenantid"], user_id=user, role=role))
+        s.scalar(select(Requisition)).created_by = "creator"
+        other_tenant = str(uuid4())
+        s.add(Tenant(id=other_tenant, name="Other", slug=other_tenant))
+        s.flush()
+        s.add(
+            AuditEvent(
+                tenant_id=other_tenant,
+                actor_id="forged",
+                action="candidate_case.stage_transitioned",
+                aggregate_type="candidate_case",
+                aggregate_id=original["subject"],
+                correlation_id=str(uuid4()),
+                metadata_json={"to_stage": "hired"},
+            )
+        )
+        # Newer audit records for a different stage/case are not a hire source.
+        for case, stage in ((original["subject"], "offer_approved"), (str(uuid4()), "hired")):
+            s.add(
+                AuditEvent(
+                    tenant_id=original["tenantid"],
+                    actor_id="forged",
+                    action="candidate_case.stage_transitioned",
+                    aggregate_type="candidate_case",
+                    aggregate_id=case,
+                    correlation_id=str(uuid4()),
+                    metadata_json={"to_stage": stage},
+                )
+            )
+
+    class Flags:
+        def is_enabled(self, *args):
+            return True
+
+    broker = RabbitBroker(
+        os.environ["ONBOARDING_TEST_RABBITMQ_URL"],
+        consumer="onboarding",
+        bindings=("candidate_case.stage_changed.v1", "candidate_case.erased.v1"),
+    )
+    event = {
+        **original,
+        "actorid": "forged",
+        "specversion": "1.0",
+        "source": "urn:talentflow:candidates",
+        "datacontenttype": "application/json",
+        "correlationid": str(uuid4()),
+        "causationid": str(uuid4()),
+        "data": {**original["data"], "candidate_case_id": original["subject"]},
+    }
+    broker.connect()
+    try:
+        broker.publish_event(event)
+        OnboardingConsumer(sessions, broker, repo, Flags(), clock=lambda: now[0]).drain()
+        with sessions() as s:
+            hired_by = s.scalar(select(Saga.hired_by))
+        assert advance(real_runner(process, services)) == "completed"
+        with sessions() as s:
+            saga_id = s.scalar(select(Saga.id))
+            deliveries = list(s.scalars(select(NotificationDelivery)))
+        sender = EmailDeliverySender(
+            sessions,
+            SmtpEmailAdapter(
+                host=os.environ["ONBOARDING_TEST_SMTP_HOST"],
+                port=int(os.getenv("ONBOARDING_TEST_SMTP_PORT", "1025")),
+                sender="notifications@talentflow.local",
+            ),
+        )
+        mailpit = os.environ["ONBOARDING_TEST_MAILPIT_URL"]
+        before = {m["ID"] for m in httpx.get(mailpit + "/api/v1/messages").json()["messages"]}
+        for delivery in deliveries:
+            sender(delivery)
+        messages = httpx.get(mailpit + "/api/v1/messages").json()["messages"]
+        new = [m for m in messages if m["ID"] not in before]
+        assert len(new) == 2, saga_id
+        assert {address["Address"] for m in new for address in m["To"]} == {
+            "hire@example.test",
+            "creator@example.test",
+        }
+        assert {d.recipient_id for d in deliveries} == {"hire", "creator"}
+        assert hired_by == "hire"
+        for message in new:
+            detail = httpx.get(mailpit + "/api/v1/message/" + message["ID"]).json()
+            assert "PrivateName" in detail["Text"]
+    finally:
+        broker.close()
+        cleanup(process, services)
+
+
 def test_keycloak_privilege_boundary(services):
     settings, hris, directory = services
 
