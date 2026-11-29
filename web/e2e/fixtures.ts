@@ -68,3 +68,16 @@ export async function moveCandidate(page: Page, name: string, stage: string, lab
   await expect(page.getByRole("region", { name: label, exact: true }).getByText(name, { exact: true })).toBeVisible();
   return moved;
 }
+
+export async function hireCandidate(page: Page, name: string, startDate?: string) {
+  await page.getByLabel(`Move ${name} to stage`, { exact: true }).selectOption("hired");
+  const dialog = page.getByRole("dialog", { name: "Hire candidate" });
+  if (startDate) await dialog.getByLabel("Start date (optional)").fill(startDate);
+  const response = page.waitForResponse((res) => res.url().endsWith("/stage") && res.request().method() === "PATCH");
+  await dialog.getByRole("button", { name: "Hire", exact: true }).click();
+  const hired = await response;
+  expect(hired.status()).toBe(200);
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("region", { name: "Hired", exact: true }).getByText(name, { exact: true })).toBeVisible();
+  return hired;
+}

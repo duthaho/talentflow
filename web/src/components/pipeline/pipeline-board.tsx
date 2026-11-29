@@ -19,6 +19,7 @@ import { GENERIC_STAGE_TRANSITIONS, canMove, isStage, STAGE_LABELS, STAGES, type
 
 import { NewCandidateDialog, NewRequisitionDialog, type RequisitionOption } from "./create-dialogs";
 import { CONTROL_CLASS } from "./form-fields";
+import { HireDialog } from "./hire-dialog";
 import { RequisitionFilter, RequisitionStatus } from "./requisition-filter";
 
 export const PAGE_SIZE = 20;
@@ -57,6 +58,7 @@ export function PipelineBoard({
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [dragging, setDragging] = useState<Candidate | null>(null);
   const [conflict, setConflict] = useState<Candidate | null>(null);
+  const [hiring, setHiring] = useState<Candidate | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [reloads, setReloads] = useState(0);
   const generation = useRef(0);
@@ -111,6 +113,10 @@ export function PipelineBoard({
 
   async function move(candidate: Candidate, target: Stage) {
     if (!permissions.transition || !isStage(candidate.stage) || !canMove(candidate.stage, target) || pending.has(candidate.id)) return;
+    if (target === "hired") {
+      setHiring(candidate);
+      return;
+    }
     const from = candidate.stage;
     setPending((current) => new Set(current).add(candidate.id));
     const result = await settle(
@@ -132,6 +138,13 @@ export function PipelineBoard({
     } else {
       toastProblem(result.problem);
     }
+  }
+
+  function hired(candidate: Candidate) {
+    const from = hiring && isStage(hiring.stage) ? hiring.stage : "offer_approved";
+    setHiring(null);
+    dispatch({ type: "moved", from, candidate });
+    setAnnouncement(`${fullName(candidate)} moved to ${STAGE_LABELS.hired}.`);
   }
 
   function resolveConflict() {
@@ -234,6 +247,21 @@ export function PipelineBoard({
           </div>
         </>
       )}
+
+      <HireDialog
+        api={api}
+        candidate={hiring}
+        onClose={() => setHiring(null)}
+        onHired={hired}
+        onStale={(candidate) => {
+          setHiring(null);
+          setConflict(candidate);
+        }}
+        onFailed={(problem) => {
+          setHiring(null);
+          toastProblem(problem);
+        }}
+      />
 
       <Dialog open={conflict !== null} onOpenChange={(open) => !open && resolveConflict()}>
         <DialogContent role="alertdialog" showCloseButton={false}>

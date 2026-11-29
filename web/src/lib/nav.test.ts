@@ -6,8 +6,8 @@ import { ROLE_PERMISSIONS } from "../../test/role-permissions";
 
 import { isActive, navItem, visibleNav } from "./nav";
 
-const WEBHOOKS_ON = { webhooks: { enabled: true, deliveryPaused: false } };
-const WEBHOOKS_OFF = { webhooks: { enabled: false, deliveryPaused: true } };
+const WEBHOOKS_ON = { onboarding: false, webhooks: { enabled: true, deliveryPaused: false } };
+const WEBHOOKS_OFF = { onboarding: false, webhooks: { enabled: false, deliveryPaused: true } };
 
 const labelsFor = (role: Role, features = WEBHOOKS_ON) => visibleNav({ permissions: ROLE_PERMISSIONS[role], features }).map((item) => item.label);
 
@@ -36,7 +36,7 @@ describe("role-aware navigation", () => {
 
   it("hides webhooks from the tenant admin while the tenant's release gate is off", () => {
     expect(labelsFor("tenant_admin", WEBHOOKS_OFF)).not.toContain("Webhooks");
-    expect(labelsFor("tenant_admin", { webhooks: { enabled: true, deliveryPaused: true } })).toContain("Webhooks");
+    expect(labelsFor("tenant_admin", { onboarding: false, webhooks: { enabled: true, deliveryPaused: true } })).toContain("Webhooks");
     expect(labelsFor("recruiter", WEBHOOKS_ON)).not.toContain("Webhooks");
   });
 

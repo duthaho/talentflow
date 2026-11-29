@@ -1,4 +1,4 @@
-import { test, expect, createCandidate, moveCandidate } from "./fixtures";
+import { test, expect, createCandidate, hireCandidate, moveCandidate } from "./fixtures";
 
 test("recruiter hires a candidate after interview feedback and two approvals, with email in Mailpit", async ({ actor, request, page: mailbox }) => {
   const mailpit = process.env.E2E_MAILPIT_URL ?? `http://localhost:${process.env.MAILPIT_PORT ?? "8025"}`;
@@ -73,7 +73,7 @@ test("recruiter hires a candidate after interview feedback and two approvals, wi
   await expect(adminOffer).toContainText("Step 2: Approved");
   await expect(adminOffer.getByText("Approved", { exact: true })).toBeVisible();
   await recruiter.goto(`/candidates?requisition=${candidate.requisition_id}`);
-  await moveCandidate(recruiter, candidate.name, "hired", "Hired");
+  await hireCandidate(recruiter, candidate.name);
   await recruiter.reload();
   await expect(recruiter.getByRole("region", { name: "Hired", exact: true }).getByText(candidate.name, { exact: true })).toBeVisible();
 

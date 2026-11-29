@@ -19,7 +19,7 @@ function renderFor(role: Role, email: string | null = "demo@talentflow.local", w
     tenantName: "TalentFlow Demo",
     role,
     permissions: ROLE_PERMISSIONS[role],
-    features: { webhooks: { enabled: webhooksEnabled, deliveryPaused: false } },
+    features: { onboarding: false, webhooks: { enabled: webhooksEnabled, deliveryPaused: false } },
   };
   render(<AppShell actor={actor}>content</AppShell>);
   return within(screen.getByRole("navigation", { name: "Main" }));

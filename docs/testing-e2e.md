@@ -1,7 +1,9 @@
 # Hiring E2E tests
 
 `web/e2e/hiring.spec.ts` runs Chromium against the production Compose web app,
-Keycloak, API, PostgreSQL, RabbitMQ, outbox relay and notification worker. It uses actual OIDC logins and
+Keycloak, API, PostgreSQL, RabbitMQ, outbox relay and notification worker.
+`web/e2e/onboarding.spec.ts` also needs the onboarding worker, HRIS stub and the
+`employees` realm. It uses actual OIDC logins and
 browser forms; it does not mock API responses or inject session cookies.
 
 From the repository root:
@@ -9,7 +11,7 @@ From the repository root:
 ```sh
 export COMPOSE_PROJECT_NAME=talentflow-e2e
 export COMPOSE_FILE=docker-compose.yml:docker-compose.e2e.yml
-docker compose up --detach --build --wait api web outbox-relay notification-worker webhook-worker webhook-demo
+docker compose up --detach --build --wait api web outbox-relay notification-worker webhook-worker webhook-demo onboarding-worker
 make seed
 cd web
 npm ci
@@ -60,6 +62,36 @@ The two acceptance scenarios are:
   The test deletes its endpoint so reruns stay under the 10-endpoint tenant limit.
 - A recruiter sees no Webhooks link and gets the forbidden page at
   `/settings/webhooks`; the API returns 403 for `GET /v1/webhook-endpoints`.
+
+`web/e2e/onboarding.spec.ts` covers the DUTH-64 web acceptance criteria (DUTH-153).
+The browser flow up to an approved offer is already covered above, so these tests
+set it up through the real API. Hiring and everything after it use the browser.
+
+- **Happy path (AC1, AC2):** the recruiter picks Hired, enters a start date of
+  today +366 days and sees the API's `422` on the date field. The recruiter then
+  hires with today +30 days. Within 30 s of the hire the candidate page shows the
+  saga `Completed`, with all four steps succeeded and four tasks due on the start
+  date. A recruiter sees no retry or cancel controls.
+- **Compensation (AC3, AC10):** the test uses the documented setup in
+  [onboarding.md](onboarding.md) unchanged. It recreates `onboarding-worker` with
+  `ONBOARDING_FAULT_INJECTION=provision_account` and hires two candidates. The
+  admin cancels the first saga while provisioning waits to retry. The saga ends
+  `cancelled` and the employee record is undone. The second saga keeps the real
+  10/30/120/300 s backoffs and ends `compensated` (the scenario allows 12 minutes).
+  The recruiter sees no controls. The test then clears the setting and recreates
+  the worker. The admin retries, and attempt 2 completes. Both actions send
+  `If-Match` and an `Idempotency-Key`. A `finally` block restores the worker
+  without the fault even when the test fails.
+
+The compensation scenario runs `docker compose` from `web/`'s parent, so export
+the same `COMPOSE_PROJECT_NAME` and `COMPOSE_FILE` as the stack. It runs
+`docker compose up --detach --no-deps --force-recreate --wait onboarding-worker`,
+so only the worker is recreated; without `--no-deps`, `flagd` would restart and
+turn the onboarding gate off mid-test. Before hiring, both scenarios poll
+`/v1/me` until `features.onboarding` is true, and each candidate page waits for
+the panel to finish loading and show its steps. Stale-version (`412`) and wrong-state (`409`) feedback
+is covered by `onboarding-panel.test.tsx`, because forcing those races between two
+real admins would make the browser suite timing-dependent.
 
 **AC2:** the `hiring-e2e` job in `.github/workflows/ci.yml` runs on every PR and
 push to `main`, with non-default host ports. Its explicit service list starts both

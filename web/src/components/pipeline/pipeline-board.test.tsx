@@ -196,6 +196,97 @@ describe("PipelineBoard", () => {
     expect(requests.filter((request) => request.method === "PATCH")).toHaveLength(1);
   });
 
+  describe("hire with a start date (AC2)", () => {
+    function hiredResponse(request: Request) {
+      return request.json().then(() => Response.json(candidate("c1", "hired", 2)));
+    }
+
+    async function openHire(patch: Handler = hiredResponse) {
+      const user = userEvent.setup();
+      const backend = fakeApi([candidate("c1", "offer_approved")], { patch });
+      await renderBoard(backend.api);
+      await user.selectOptions(screen.getByRole("combobox", { name: "Move Ada c1 to stage" }), "hired");
+      const dialog = screen.getByRole("dialog", { name: "Hire candidate" });
+      return { user, dialog, ...backend };
+    }
+
+    function patches(requests: Request[]) {
+      return requests.filter((request) => request.method === "PATCH");
+    }
+
+    it("asks for a start date before hiring and sends it with If-Match", async () => {
+      const { user, dialog, requests } = await openHire();
+      expect(patches(requests)).toHaveLength(0);
+      await user.type(within(dialog).getByLabelText("Start date (optional)"), "2026-12-14");
+      await user.click(within(dialog).getByRole("button", { name: "Hire" }));
+      await waitFor(() => expect(within(column("hired")).getByText("Ada c1")).toBeInTheDocument());
+      const [patch] = patches(requests);
+      expect(patch.headers.get("if-match")).toBe('"1"');
+      expect(await patch.json()).toEqual({ target_stage: "hired", start_date: "2026-12-14" });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("omits the start date when it is left empty", async () => {
+      const { user, dialog, requests } = await openHire();
+      await user.click(within(dialog).getByRole("button", { name: "Hire" }));
+      await waitFor(() => expect(within(column("hired")).getByText("Ada c1")).toBeInTheDocument());
+      expect(await patches(requests)[0].json()).toEqual({ target_stage: "hired" });
+    });
+
+    it("shows the server's 422 on the date field and keeps the candidate in place", async () => {
+      // Shape of the API's model-level validation error (app/api/schemas.py TransitionCandidateCaseRequest).
+      const detail = "Value error, start_date requires hired and must be within today through today +365 UTC";
+      const { user, dialog } = await openHire(() =>
+        Response.json(
+          {
+            type: `${PROBLEM_TYPE_BASE}validation-error`,
+            title: "Unprocessable Content",
+            status: 422,
+            detail: "Request validation failed",
+            errors: [{ pointer: "/body", detail }],
+          },
+          { status: 422, headers: { "content-type": "application/problem+json" } },
+        ),
+      );
+      const field = within(dialog).getByLabelText("Start date (optional)");
+      await user.type(field, "2030-01-01");
+      await user.click(within(dialog).getByRole("button", { name: "Hire" }));
+      expect(await within(dialog).findByText(detail)).toBeInTheDocument();
+      expect(field).toHaveAttribute("aria-invalid", "true");
+      expect(within(column("offer_approved")).getByText("Ada c1")).toBeInTheDocument();
+      expect(within(column("hired")).queryByText("Ada c1")).not.toBeInTheDocument();
+    });
+
+    it("hints the UTC range but leaves enforcement to the API", async () => {
+      vi.useFakeTimers({ now: new Date("2026-11-29T23:30:00Z"), shouldAdvanceTime: true });
+      try {
+        const { dialog } = await openHire();
+        const field = within(dialog).getByLabelText("Start date (optional)");
+        expect(field).toHaveAttribute("min", "2026-11-29");
+        expect(field).toHaveAttribute("max", "2027-11-29");
+        expect(dialog.querySelector("form")).toHaveAttribute("novalidate");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("cancelling the dialog sends nothing", async () => {
+      const { user, dialog, requests } = await openHire();
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(patches(requests)).toHaveLength(0);
+      expect(within(column("offer_approved")).getByText("Ada c1")).toBeInTheDocument();
+    });
+
+    it("hands a stale hire to the changed-by-someone-else prompt", async () => {
+      const { user, dialog } = await openHire(() =>
+        Response.json({ type: `${PROBLEM_TYPE_BASE}precondition-failed`, title: "Precondition Failed", status: 412 }, { status: 412 }),
+      );
+      await user.click(within(dialog).getByRole("button", { name: "Hire" }));
+      expect(await screen.findByRole("alertdialog", { name: "Changed by someone else" })).toBeInTheDocument();
+    });
+  });
+
   it("is read-only for a role without candidate:transition or candidate:create", async () => {
     const { api } = fakeApi([candidate("c1", "applied")]);
     await renderBoard(api, HIRING_MANAGER);

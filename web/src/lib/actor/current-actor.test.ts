@@ -54,7 +54,7 @@ describe("getCurrentActor", () => {
         tenantName: "Acme",
         role: "interviewer",
         permissions: ["feedback:submit"],
-        features: { webhooks: { enabled: true, deliveryPaused: false } },
+        features: { onboarding: false, webhooks: { enabled: true, deliveryPaused: false } },
       },
     });
     expect(fetchMock).toHaveBeenCalledOnce();
@@ -96,7 +96,12 @@ describe("toActor", () => {
 
   it("maps the server-evaluated webhook flags, including the flagd-outage fallback", () => {
     const outage = { onboarding: false, webhooks: { enabled: false, delivery_paused: true } };
-    expect(toActor({ ...ME, features: outage }, { email: "", name: "" }).features).toEqual({ webhooks: { enabled: false, deliveryPaused: true } });
+    expect(toActor({ ...ME, features: outage }, { email: "", name: "" }).features).toEqual({ onboarding: false, webhooks: { enabled: false, deliveryPaused: true } });
+  });
+
+  it("maps the server-evaluated onboarding gate", () => {
+    const features = { onboarding: true, webhooks: { enabled: false, delivery_paused: false } };
+    expect(toActor({ ...ME, features }, { email: "", name: "" }).features.onboarding).toBe(true);
   });
 
   it("drops permissions the web app does not know", () => {
