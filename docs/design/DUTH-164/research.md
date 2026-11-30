@@ -7,7 +7,7 @@ Stage-1 deliverable for DUTH-166 (AC1 of `docs/specs/DUTH-164.md`).
 - **Captured:** 2026-11-30, between 02:25 and 02:28 UTC.
 - **How:** headless Chromium (Playwright), logged out, no extensions. Each site was captured at 1440 × 900 (fold and full page) and 390 × 844 (fold). Cookie and chat overlays were left in place when no "reject" or "close" control was found, because a first-time visitor sees them too.
 - **What was recorded per site:** the screenshots plus the computed font, size and colour of the `h1`, the CTA texts, the number of running CSS/Web animations, and the presence of `<video>`, `<canvas>`, Lottie, GSAP, Lenis, Framer or Webflow.
-- **Where the captures are:** attached to DUTH-166 as `research-captures.zip` (36 images). They are third-party screenshots, so they are **not** in this repo.
+- **Where the captures are:** attached to DUTH-166 as `research-captures.zip` (36 images in round 1, plus 15 in round 2). They are third-party screenshots, so they are **not** in this repo.
 - **Limits:** one visit, one region (Stripe served its `/au` locale), above-the-fold focus. Scroll behaviour and motion were judged from the fold, the animation count and the full-page capture, not from a recording. Homepages change often, so treat this as a dated snapshot.
 
 ## HR / ATS homepages
@@ -68,8 +68,26 @@ The spec's table (`docs/specs/DUTH-164.md`, "Patterns to avoid") checked against
 | Chat widget or cookie wall on first load | Covers the fold before the visitor reads anything | No cookies, no chat, nothing to consent to; the footer says so |
 | One accent-coloured word in the headline | Lever, SmartRecruiters, BambooHR, Workable all do it | Allowed only when the accent means something (Case File: the stamp colour marks "a record", the same colour as state changes) |
 
+## Round 2: sites with strong visuals and motion (captured 2026-11-30)
+
+duthaho rejected the round-1 prototypes as too plain and pointed at talentflow.one as an example of image-rich, animated pages. This round looks at visual density and motion technique. Each row records what we take and what we deliberately leave out.
+
+| # | Site | What the page does | Motion (recorded) | We take | We avoid |
+|---|---|---|---|---|---|
+| 15 | [talentflow.one](https://www.talentflow.one/) | Centred hero ("Recruitment Flow, Perfected by AI"), star rating, "10,000+" claim; a big grid of product-UI cards (CV analysis, pipeline, AI scoring, activity timeline); security, testimonials, pricing, FAQ | 5 running animations, 1 canvas; pulsing badges | **Visual density**: the product's own UI rebuilt as many small visual cards, so every section has something to look at | The "AI" headline and badge, the "10k+ / 90 % faster" claims tied to customers, real-sounding testimonials, pricing, and its layout |
+| 16 | [Raycast](https://www.raycast.com/) | Dark full-bleed hero with an abstract red light sculpture behind a centred headline; one download CTA | 41 animations, 1 canvas; fade-up reveals and blinking cursors further down | **One signature visual with a strong colour** that owns the first screen; restraint around it | Abstract art with no product meaning. Our hero visual must be the product or its architecture |
+| 17 | [Rive](https://rive.app/) | Phones with animated case studies in 3D on a green field; a "now playing" carousel with progress ticks | 12 animations, 31 canvases, 10 videos | **A self-running story with visible progress** (01 / 09) and real work as the hero | Autoplay video carousels and device mock-ups; our story runs on live DOM and can be paused |
+| 18 | [Resend](https://resend.com/) | Serif display ("Email for developers") on near-black, a rendered 3D cube catching light on the right | 8 animations, 5 videos, 1 canvas | **Serif display on a technical product**, with lots of air: proof that Concept A's serif can read as software | Pre-rendered 3D video as decoration |
+| 19 | [Framer](https://www.framer.com/) | Left-aligned headline, then a full-width live product canvas (editor plus agent panel) with glowing layout outlines | 7 animations, 1 video | **The product UI as the hero visual**, at real size and partly live; outlines that explain structure | The cookie dialog on first load; an AI agent as the lead message |
+
+**What changed in our direction:**
+
+- **Every section gets a visual, and the product is the material.** Both concepts now build their visuals from real `web/` screens: snapshots of the real DOM and CSS, cropped, layered and magnified. One concept puts them on a desk (Case File); the other stacks them as layers of the system (Signal Path).
+- **Motion tells the product's story.** The hero animations move a real board card through real stages and show the consequences: an audit record and a hire seal in A, rules, record and delivery lighting up in B. That is the Rive lesson (a self-running story) without video, and with a Pause control.
+- **Illustrative figures and fictional testimonials are allowed** (duthaho, 2026-11-30), labelled as such. Real company logos and quotes from real people remain out.
+
 ## Consequences for the two concepts
 
 - Both concepts keep one primary CTA ("Try the demo") that scrolls to a working demo, with "View the source" as a quiet text link. No form, no pill.
 - **The Case File** borrows nothing from Greenhouse or BambooHR beyond "a serif can be the display face": no illustration, no green, no tiles. Its structure (docket line, exhibit label, margin notes, register table) comes from documents, not websites.
-- **Signal Path** must stay clear of Linear: no product-UI hero, no dot-grid animation, no gradient glow. Its identity is the A–L column coordinate grid, the amber signal colour and a schematic driven by real domain events.
+- **Signal Path** must stay clear of Linear's dot-grid and gradient glow. In round 2 its hero does use the product UI, as the top layer of an exploded architecture stack rather than a flat screenshot, so the tilt explains something. Its identity is the amber signal travelling through the layers, driven by real domain events.
