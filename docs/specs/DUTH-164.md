@@ -78,7 +78,7 @@ A client-only sandbox that renders a small pipeline from bundled sample data (on
 - The demo bundle loads after the hero is interactive (deferred import or on near-viewport), so it does not count against LCP.
 - Out of scope for the demo: interviews, offers, approvals, auth and multi-tenancy switching. The "Real product" section shows those as screenshots.
 
-**Drift guard:** the rules live in `apps/landing` as one JSON file (see Contract). A Vitest test in `apps/landing` reads the backend sources, the same way `web/src/lib/pipeline/stages.test.ts` does today, and asserts that: the transition table equals `_ALLOWED_TRANSITIONS`; the offer-guard stage set and both refusal messages equal those in `transition_candidate.py`; and the envelope fields equal the required fields of `CandidateCaseStageChangedData` in `docs/events/asyncapi.yaml`. A backend change that makes the demo untruthful fails CI. Whether `apps/landing` and `web/` share one rules module instead of each keeping a mirror is decided by Đông-SA at `plan` (see Reviews at plan).
+**Drift guard:** `rules.json` is *generated* by running the real `TransitionCandidateHandler.handle` (see Plan → Design), not hand-mirrored. A pytest in the Python suite fails when the committed file differs from a fresh generation, and a Vitest test proves the TS engine reproduces the generated outcome matrix. A backend change that makes the demo untruthful, including a change in guard order, fails CI. `web/` keeps its existing mirror unchanged.
 
 ## Contract
 
@@ -86,7 +86,7 @@ There is no API contract: the landing page calls nothing. The only contract is t
 
 ```json
 {
-  "source_commit": "<sha the file was checked against>",
+  "source_digest": "<sha256 of the backend source files the file was generated from>",
   "stages": ["applied", "screening", "interviewing", "offer_pending_approval", "offer_approved", "offer_rejected", "hired", "rejected", "withdrawn"],
   "allowed_transitions": { "applied": ["screening", "rejected", "withdrawn"], "...": [] },
   "offer_flow_stages": ["offer_pending_approval", "offer_approved", "offer_rejected"],
@@ -152,10 +152,10 @@ Concepts must not copy the layout, illustrations or copy of any specific existin
 
 ## Acceptance criteria
 
-Research and design (verified at the `plan` step):
+Research and design (verified in the stage-1 sub-issue, before stage 2 starts):
 
-- AC1: Given the plan, when duthaho reviews it, then `docs/design/DUTH-164/research.md` contains dated, annotated captures of ≥ 8 HR/ATS and ≥ 4 other homepages, and a confirmed "patterns to avoid" list.
-- AC2: Given the plan, when duthaho reviews it, then both concepts exist as HTML prototypes of hero + demo at 390 px and 1440 px, with screenshots attached to the issue, and duthaho's choice is recorded on the issue before implementation starts.
+- AC1: Given the stage-1 deliverable, when duthaho reviews it, then `docs/design/DUTH-164/research.md` holds dated annotations and URLs for ≥ 8 HR/ATS and ≥ 4 other homepages and a confirmed "patterns to avoid" list, and the captures themselves are attached to the stage-1 issue (third-party screenshots are not committed to the public repo).
+- AC2: Given the stage-1 deliverable, when duthaho reviews it, then both concepts exist as HTML prototypes of hero + demo at 390 px and 1440 px, with screenshots attached to the issue, and duthaho's choice is recorded on the issue before implementation starts.
 
 Page and content:
 
@@ -165,7 +165,7 @@ Page and content:
 - AC6: Given an unknown path under the site, when requested on GitHub Pages, then the custom 404 page is served, styled in the concept, with a link home.
 - AC7: Given every visible string, when the source is inspected, then it comes from one English messages module keyed by ID, and no component holds hard-coded copy.
 - AC8: Given the page copy, when reviewed, then it never calls TalentFlow itself "open source", and it states no customer counts, logos, testimonials or other unverifiable claims.
-- AC9: Given the "Under the hood" items, when each link is followed, then it resolves (HTTP 200) to the code, test or ADR on GitHub at a pinned commit. A CI link check enforces this.
+- AC9: Given the "Under the hood" items, when each link is followed, then it points at a path that exists in the repo at a pinned commit that is an ancestor of `main`. All links come from one manifest plus a `PINNED_COMMIT` constant; the CI gate checks them offline with `git merge-base --is-ancestor` and `git cat-file -e`. A post-deploy HTTP check reports, but does not gate.
 
 Interactive demo:
 
@@ -173,8 +173,8 @@ Interactive demo:
 - AC11: Given the demo, when a visitor attempts a move the generic stage command refuses, then the move is refused, the card stays, and the API's reason for that rule is shown and announced to assistive technology. At least these cases are tested: `applied → hired` and `hired → withdrawn` (state machine; `hired → offer_*` gets the offer-flow message because that guard runs first); `interviewing → offer_pending_approval` and `offer_pending_approval → offer_approved` (offer-flow guard).
 - AC11a: Given the seeded `offer_approved` candidate with an approved offer, when the visitor moves them to `hired`, then the move is accepted. Given a sample candidate in `offer_approved` with `approved_offer: false` (unit test only), then the move is refused with the approved-offer message.
 - AC12: Given only a keyboard, when a visitor uses the demo, then every action available by pointer (select a card, move it, reset) is reachable and operable with a visible focus indicator, and no action depends on drag.
-- AC13: Given the demo in use, when network requests and storage are inspected, then the demo makes zero network requests and writes nothing to cookies, `localStorage` or `sessionStorage`. Reset restores the initial data.
-- AC14: Given a change to `_ALLOWED_TRANSITIONS`, to the offer-stage set or refusal messages in `transition_candidate.py`, or to the required fields of `CandidateCaseStageChangedData`, when CI runs, then the drift test fails until `rules.json` is updated.
+- AC13: Given the whole page and the 404 in use (scroll everything, use the demo, reset), when network and storage are inspected, then after load there are zero requests, and cookies, `localStorage`, `sessionStorage`, IndexedDB and Cache Storage stay empty with no service worker registered. Reset restores the initial data.
+- AC14: Given a change in the outcome of `TransitionCandidateHandler.handle` for any (from, to, approved_offer) case (transition table, guard set, guard order or message), or in the required fields of `CandidateCaseStageChangedData` or the event envelope, when the Python suite runs, then `tests/unit/test_landing_demo_rules.py` fails until `make landing-rules` regenerates `rules.json` and `rules.golden.json`; and the landing Vitest suite fails unless the TS engine reproduces all 162 golden outcomes.
 
 Quality bars (enforced in CI on the production build):
 
@@ -183,12 +183,21 @@ Quality bars (enforced in CI on the production build):
 - AC17: Given axe-core in Playwright on the home page (with the demo open) and the 404, at 390 px and 1440 px, when it runs, then it reports zero violations of WCAG 2.2 A/AA rules. A manual check (keyboard-only pass, VoiceOver or NVDA pass, 200 % zoom and 320 px reflow) is recorded in the QA comment.
 - AC18: Given `prefers-reduced-motion: reduce`, when the page is used, then no transform, scroll-linked or path-draw animation runs, and every state change is still communicated (Playwright test with emulated media).
 - AC19: Given the deployed page, when its requests are inspected, then every request goes to the site's own origin (fonts and images self-hosted, no third-party scripts), and no cookies are set.
-- AC20: Given the built HTML, when inspected, then every page carries a meta Content-Security-Policy with `default-src 'self'`, `script-src 'self'` plus `sha256-` hashes only, **no `'unsafe-inline'` and no `'unsafe-eval'` in `script-src`**, `connect-src 'self'`, `object-src 'none'`, `base-uri 'self'` and `form-action 'none'`. Next's inline scripts change per build, so the hashes are computed by a post-build step from the exported HTML, and a test fails the build if any inline script lacks a matching hash. `frame-ancestors` cannot be set from a meta tag; this is documented as a GitHub Pages limitation.
+- AC20: Given the built HTML, when inspected, then every page carries a meta Content-Security-Policy with `default-src 'self'`, `script-src 'self'` plus `sha256-` hashes only, **no `'unsafe-inline'` and no `'unsafe-eval'` in `script-src`**, `connect-src 'self'`, `object-src 'none'`, `base-uri 'self'` and `form-action 'none'`. Next's inline scripts change per build, so the hashes are computed by a post-build step from the exported HTML, and a test fails the build if any inline script lacks a matching hash. `frame-ancestors` cannot be set from a meta tag; this is documented as a GitHub Pages limitation. The CSP also sets `img-src 'self' data:`, `font-src 'self'`, `style-src 'self'`, `frame-src 'none'`, `worker-src 'none'` and `manifest-src 'self'`, plus `<meta name="referrer" content="strict-origin-when-cross-origin">`. Components use no inline `style` attributes; dynamic values go through classes or CSS variables set via CSSOM. A framework-emitted inline style that cannot be avoided is documented in the PR and decided at `security_review`.
+- AC20a: Given every exported page including `404.html`, when inspected, then the CSP meta is the first element of `<head>` after `<meta charset>`, no `on*=` attribute or `javascript:` URL exists, and a Playwright run over the production build records zero `securitypolicyviolation` events across scroll, demo use, reset and the 404.
 
 Delivery:
 
 - AC21: Given a merge to `main` that touches `apps/landing/**`, when the Pages workflow runs, then it builds, tests and deploys to GitHub Pages. PRs run build, lint, unit tests, Lighthouse CI and axe but never deploy.
-- AC22: Given the repo docs, when read, then an ADR records the static-site and hosting decision, `apps/landing/README.md` covers local dev, build, tests and deploy, and the root README links the live page.
+- AC22: Given the repo docs, when read, then ADR-012 records the static-site and hosting decision, `apps/landing/README.md` covers local dev, build, tests and deploy, and the root README links the live page.
+
+Security (from the threat model at `plan`):
+
+- AC23: Given `.github/workflows/landing.yml`, when checked in the PR job (`zizmor` or `actionlint` plus a SHA-pin test), then every `uses:` is pinned to a 40-char SHA, top-level `permissions: {}`, `pages: write` and `id-token: write` exist only on the deploy job, there is no `pull_request_target` or `workflow_run`, the deploy job has `environment: github-pages` and a `main`-only guard, checkout uses `persist-credentials: false`, no secrets are used, no user-controlled `${{ github.event.* }}` is interpolated into `run:`, and `.github/dependabot.yml` covers `github-actions` and npm in `apps/landing`.
+- AC24: Given the build output `out/`, when the hygiene test runs, then it contains no `*.map` or `.env*` files, only allow-listed `NEXT_PUBLIC_*` values, a clean secret scan, and `localhost`/`127.0.0.1`/`:8000` only in the allow-listed quick-start text.
+- AC25: Given the product screenshots and OG image, when produced, then a Playwright capture script generated them from a freshly seeded stack with a fixed list of fictional candidates (RFC 2606 or `.local` emails, no phone numbers), it refuses to run against any other tenant or candidate set, metadata is stripped (tested), the capture commit is recorded in the PR, and `security_review` checks every image.
+- AC26: Given the source and `out/`, when scanned, then author info is limited to the name and GitHub profile URL, with no email, phone or hotlinked photo (test, with an allow-list for `*@talentflow.local` in screenshot alt text).
+- AC27: Given `apps/landing/src`, when ESLint runs, then `dangerouslySetInnerHTML` and the storage, network and eval APIs (`localStorage`, `sessionStorage`, `document.cookie`, `indexedDB`, `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `navigator.sendBeacon`, `navigator.serviceWorker`, `eval`, `Function`) are errors.
 
 ## Reviews at plan
 
@@ -222,14 +231,63 @@ Delivery:
 
 ## Open questions
 
-None open. All 8 scoping questions were answered by duthaho on 2026-11-30. The concept choice (AC2) is a planned decision at the `plan` step, not an open scope question.
+None open. All 8 scoping questions were answered by duthaho on 2026-11-30. The concept choice (AC2) is a planned decision in the stage-1 sub-issue, not an open scope question.
 
 ## Rollout and rollback
 
 - **Rollout:** PRs build and test only. The first merge to `main` with the Pages workflow deploys after duthaho enables Pages (Settings → Pages → Source: GitHub Actions). The root README links the URL once it is live.
-- **Custom domain later:** set the base path to empty, add `public/CNAME`, and configure DNS. This is one config change plus DNS.
+- **Custom domain later:** set `LANDING_SITE_URL=https://<domain>`, add `public/CNAME`, and configure DNS. Verify the domain in GitHub Pages settings *before* pointing DNS, and remove the DNS record when the domain is dropped, to prevent subdomain takeover.
+- **Human setup checklist (duthaho, before the first deploy):** Settings → Pages → Source: GitHub Actions; Settings → Environments → `github-pages` deployment branches: `main` only; Enforce HTTPS on; no leftover `gh-pages` branch.
 - **Rollback:** re-run the deploy workflow on an earlier commit (Pages serves the last successful deployment), or disable Pages in repo settings to take the site down. The app is isolated in `apps/landing` with no runtime coupling, so reverting its PR has no effect on `web/` or the API.
 
 ## Plan
 
-(added at the `plan` step: design summary or link, test plan, threat model, sub-issues by stage)
+Inputs on this issue (thread `01a22a1b`, 2026-11-30): technical design by Đông-SA, threat model by Hoàng-Security, test plan by Diễm-QA. This section consolidates them. Where they differed, the decision is stated.
+
+### Design summary (Đông-SA)
+
+- **App:** `apps/landing` is a standalone npm package with its own `package-lock.json`, not an npm workspace, so `web/`'s lockfile and Docker build context stay untouched. It uses Next `16.4.6` (same as `web/`), Node 22, `output: "export"`, `trailingSlash: true`, `images.unoptimized`, `poweredByHeader: false`. It is not added to `docker-compose.yml`.
+- **One config value:** `LANDING_SITE_URL` (default `https://duthaho.github.io/talentflow`) drives `basePath`/`assetPrefix`, canonical, OG, `sitemap.xml` and `robots.txt`. `404.html` sits at the artifact root. `actions/deploy-pages` needs no `.nojekyll`.
+- **CI:** a new `.github/workflows/landing.yml`, leaving `ci.yml` unchanged:
+  - `verify` (PR and push): `npm ci`, lint, typecheck, Vitest, build, post-build CSP hashing and its test, offline link check, then upload `out/`.
+  - `quality` (needs `verify`): serves `out/` under `/talentflow/` with an in-repo static server, then runs Playwright with axe, reduced motion, privacy and CSP checks, then Lighthouse CI (`@lhci/cli` devDependency, `upload.target: filesystem`).
+  - `deploy` (needs `quality`, push to `main` or `workflow_dispatch` only): `environment: github-pages`, `concurrency: pages` without cancel, deploys the tested artifact without rebuilding.
+  - The workflow is path-filtered and is **not** a required check (a skipped required check hangs as pending). The drift guard therefore runs in the Python suite, which runs on every PR.
+- **Drift guard (option C, decided):** `scripts/landing_demo_rules.py` (`make landing-rules`) runs the real `TransitionCandidateHandler.handle` with in-memory fakes for its four ports over all 9×9×{approved_offer} = 162 cases. It writes `apps/landing/src/demo/rules.json` (shape in Contract, with `source_digest` instead of a commit SHA) and `rules.golden.json` (the outcome matrix). Required fields come from `asyncapi.yaml` via PyYAML. `tests/unit/test_landing_demo_rules.py` fails on any difference. The landing Vitest engine must reproduce all 162 golden outcomes. A shared module with `web/` was rejected because it would break `web/`'s build context. A regex source parser was rejected because it cannot see guard order.
+- **ADR-012** `docs/adr/012-static-marketing-site.md` ships with the implementation PR. It covers the decision above, the rejected options (route in `web/`, Cloudflare/Netlify/Vercel, S3+CloudFront, Astro/11ty, shared module, regex parser) and the consequences (no response headers, so no `frame-ancestors`, `Permissions-Policy` or HSTS control; per-build CSP hashes; a second Node lockfile; Next upgrades in lockstep with `web/`; manual Pages enablement).
+
+**Decision vs. test plan:** Diễm-QA's draft had AC9 as a live HTTP 200 gate and AC14 as a Vitest parser of backend source. Both follow Đông-SA's design instead: the offline link gate plus a non-gating post-deploy HTTP check, and the generator with pytest and golden matrix. Diễm-QA's assertions (negative controls, parser must fail loudly, no rate-limit pass) carry over to the new mechanism.
+
+### Threat model (Hoàng-Security)
+
+The surface is small (static, no backend, no forms, no analytics, hash-only CSP). The risks that must be right from the start:
+
+| Area | Top risks | Mitigation | AC |
+|---|---|---|---|
+| Deploy chain | Compromised or retagged action in a job with `pages`/`id-token`; PR or fork code reaching deploy; deploy from a non-`main` branch | SHA pins, minimal actions, `permissions: {}`, deploy-only write scopes, `pull_request` only, `github-pages` environment limited to `main`, Dependabot | AC21, AC23 |
+| CSP | Per-build inline hashes wrong (page breaks) or weakened to `unsafe-inline`; meta placed after a script | Post-build hashing on the uploaded artifact, first-in-`<head>` check, zero runtime violations | AC20, AC20a |
+| Privacy | Third-party requests (avatars, badges, Google Fonts); framework writing storage | Self-hosted assets, whole-page runtime checks, ESLint bans | AC13, AC19, AC27 |
+| Artifact | Source maps, `.env`, internal hostnames in `out/` | Hygiene test plus secret scan | AC24 |
+| Screenshots | Seed has **no candidates**, so real-looking data could slip in | Capture script with a fixed fictional set and tenant guard, metadata stripped, image-by-image review | AC25 |
+| Author info | More than name and GitHub published | Content scan | AC26 |
+
+Accepted residual risks: no `frame-ancestors` (no sensitive actions on the page), and `'self'` being the shared `duthaho.github.io` origin (hash-only `script-src`). Hoàng-Security will not approve `security_review` unless AC20/20a, AC23 and AC25 pass.
+
+### Test plan (Diễm-QA)
+
+The per-AC test plan is in Diễm-QA's comment on the issue (thread `01a22a1b`). In summary:
+
+- **Unit (Vitest):** static-export and config checks, metadata, messages/AST copy check, content claims, demo engine (162 cases), CSP hashing with negative fixtures, workflow lint.
+- **Browser (Playwright, production build under `/talentflow/`):** hero (AC4), 404, demo accepted and refused moves, keyboard, privacy (network and storage), reduced motion, CSP runtime, axe at 390 and 1440 including interactive states. Chromium for the full suite, plus Firefox and WebKit smoke tests for demo, keyboard and reduced motion.
+- **Lighthouse CI:** home and 404, mobile, 3 runs, median ≥ 95 in every category. LCP, CLS and TBT budgets, plus a summed gzip JS budget before the demo loads.
+- **Python:** `tests/unit/test_landing_demo_rules.py`. The existing `ruff`, pytest (coverage ≥ 85 %) and `web/` gates stay green.
+- **Manual (recorded in `qa`):** keyboard-only, VoiceOver or NVDA, 200 % zoom, 320 px reflow, light and dark themes, and a post-deploy smoke test on the live URL. AC17 is not signed off without a real screen-reader pass.
+
+### Sub-issues
+
+| Stage | Issue | Handler | Goal | Acceptance criteria | Depends on |
+|---|---|---|---|---|---|
+| 1 (`todo`) | Landing page research board and two concept prototypes | Hiếu-FE | Research the category and let duthaho choose the art direction before any build | AC1, AC2. Prototypes are static HTML under `docs/design/DUTH-164/prototypes/` (not the production app), with no third-party requests. Each concept specifies its wordmark, palette (AA-checked), self-hosted type pairing, grid, motion and copy voice. duthaho records the choice on that issue. | Spec PR #56 merged |
+| 2 (`backlog`) | Build the landing page and deploy it to GitHub Pages | Hiếu-FE (workflow reviewed with Đà-DevOps if needed) | Ship the chosen concept as `apps/landing` with the demo, drift guard, CI and deploy | AC3–AC27. One PR, organised in commits: app shell and content → demo engine with the generator and pytest → screenshots capture → CSP and hygiene → `landing.yml` and Dependabot → ADR-012 and READMEs. Path: `code_review` → `security_review` (required, no skip) → `qa` → `in_review`. | Stage 1 done with the concept chosen. First deploy also needs duthaho's setup checklist (Rollout). |
+
+Out of scope, recorded as follow-ups for DUTH-43: pin actions by SHA in the existing workflows (`ci.yml`, `security.yml`, `infrastructure.yml`), and the repo licence decision (duthaho).
