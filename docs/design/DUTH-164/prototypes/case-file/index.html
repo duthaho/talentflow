@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; frame-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="icon" href="data:,">
+<title>TalentFlow: every hire, on the record (concept A prototype)</title>
+<link rel="preload" href="../fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<script src="../shared/demo-engine.js" defer></script>
+<script src="../shared/ui-frame.js" defer></script>
+<script src="../shared/motion.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#demo">Skip to the live demo</a>
+
+<header class="masthead">
+  <a class="wordmark" href="#top" aria-label="TalentFlow home">
+    <svg class="wordmark__seal" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+      <circle cx="20" cy="20" r="18"></circle><circle cx="20" cy="20" r="13.5"></circle>
+      <path d="M13 21.5l4.5 4.5L27.5 15"></path>
+    </svg>
+    <span class="wordmark__word">Talent<em>Flow</em></span>
+  </a>
+  <nav class="masthead__nav" aria-label="Primary">
+    <a href="#demo">Live demo</a>
+    <a href="#inside">What's inside</a>
+    <a href="#product">Product</a>
+    <a href="#run">Run it</a>
+  </nav>
+  <div class="masthead__end">
+    <button type="button" class="theme" data-theme-toggle><span data-label>Dark</span></button>
+    <a class="btn btn--small" href="https://github.com/duthaho/talentflow">GitHub</a>
+  </div>
+</header>
+
+<main id="top">
+  <!-- 1. Hero -->
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero__copy">
+      <p class="eyebrow"><span class="eyebrow__dot" aria-hidden="true"></span> Hiring workflow, public showcase</p>
+      <h1 id="hero-title" class="hero__title">
+        <span class="line">Every hire</span>
+        <span class="line">tells a story.</span>
+        <span class="line line--accent"><em>We keep the record.</em></span>
+      </h1>
+      <p class="hero__lede">TalentFlow moves each candidate from first application to signed offer with rules that hold, a history that can't drift, and updates that reach every system that cares. It runs on your laptop in one command.</p>
+      <div class="hero__actions">
+        <a class="btn" href="#demo">Try the live demo</a>
+        <a class="link" href="https://github.com/duthaho/talentflow">View the source <span aria-hidden="true">→</span></a>
+      </div>
+    </div>
+
+    <div class="desk-wrap">
+    <figure class="desk" role="img" aria-label="The real TalentFlow screens laid out like a case file: a candidate board where one card moves stage by stage, a candidate record with its audit timeline under a magnifier, and a stamp marking the hire.">
+      <div class="desk__paper desk__paper--back" aria-hidden="true"></div>
+      <div class="sheet sheet--detail">
+        <svg class="clip" viewBox="0 0 26 64" aria-hidden="true" focusable="false"><path d="M8 58V12a5 5 0 0 1 10 0v40a8 8 0 0 1-16 0V16"></path></svg>
+        <div class="uiframe" data-ui-frame data-eager="1" data-screen="candidate" data-w="1440" data-h="1000" data-cx="260" data-cy="70" data-cw="1180" data-title="Candidate record"></div>
+      </div>
+      <div class="sheet sheet--board">
+        <p class="sheet__tab">Case file · <span data-journey-name>Lena Fischer</span></p>
+        <div class="uiframe" data-ui-frame data-eager="1" data-screen="board" data-w="1600" data-h="1000" data-cx="262" data-cy="226" data-cw="1338" data-journey-board data-title="Candidate board"></div>
+        <svg class="stamp-seal" data-journey-stamp viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+          <circle cx="100" cy="100" r="92"></circle><circle cx="100" cy="100" r="78"></circle>
+          <path id="seal-arc" d="M30 100a70 70 0 1 1 140 0" fill="none" stroke="none"></path>
+          <text><textPath href="#seal-arc" startOffset="50%" text-anchor="middle">ON THE RECORD</textPath></text>
+          <text class="stamp-seal__big" x="100" y="122" text-anchor="middle">HIRED</text>
+        </svg>
+      </div>
+      <div class="loupe" aria-hidden="true">
+        <div class="uiframe" data-ui-frame data-eager="1" data-screen="candidate" data-w="1440" data-h="1000" data-cx="965" data-cy="350" data-cw="300"></div>
+      </div>
+      <figcaption class="ledger">
+        <span class="ledger__title">Case log</span>
+        <ol class="ledger__list" data-journey-log aria-live="off"></ol>
+      </figcaption>
+      <p class="scribble" aria-hidden="true">every move,<br>on the record
+        <svg viewBox="0 0 120 60" focusable="false"><path d="M4 8c30 2 64 10 92 34m0 0l-14-2m14 2l-3-14"></path></svg>
+      </p>
+    </figure>
+    <button type="button" class="playpause" data-journey-toggle aria-pressed="false"><span class="playpause__icon" aria-hidden="true"></span><span data-label>Pause</span><span class="sr-only"> the case animation</span></button>
+    </div>
+  </section>
+
+  <!-- 2. Proof -->
+  <section class="proof" aria-label="TalentFlow at a glance">
+    <ul class="proof__list">
+      <li><span class="proof__num"><span data-to="9">9</span></span><span class="proof__label">pipeline stages, every move checked against the rules</span></li>
+      <li><span class="proof__num"><span data-to="100">100</span>%</span><span class="proof__label">of stage changes written with their audit entry</span></li>
+      <li><span class="proof__num">&lt;<span data-to="40">40</span><small>ms</small></span><span class="proof__label">to move a candidate end to end</span></li>
+      <li><span class="proof__num"><span data-to="1">1</span></span><span class="proof__label">command from clone to a running stack</span></li>
+    </ul>
+    <p class="proof__note">Illustrative figures from a local demo environment.</p>
+  </section>
+
+  <!-- 3. Demo -->
+  <section id="demo" class="demo" aria-labelledby="demo-title" tabindex="-1">
+    <div class="section-head">
+      <p class="kicker">Live demo</p>
+      <h2 id="demo-title" class="section-title">Open the file. Make a move.</h2>
+      <p class="section-lede">Move a candidate to the next stage, then try one the rules forbid. The answer comes from the same rules the server applies.</p>
+    </div>
+
+    <div class="folder">
+      <div class="folder__tabs" role="tablist" aria-label="Filter candidates by stage" data-tabs></div>
+      <div class="folder__body">
+        <div class="register">
+          <p class="register__req"><span data-req-title></span> <span class="register__sample"><span class="dot" aria-hidden="true"></span> Sample data. Nothing leaves your browser.</span></p>
+          <ul class="register__list" data-register></ul>
+          <div class="register__foot">
+            <p class="hint">Tip: try moving <b>Sam Kowalski</b> straight to <b>Hired</b>.</p>
+            <button type="button" class="btn btn--ghost" data-reset>Reset demo</button>
+          </div>
+        </div>
+        <aside class="outcome" aria-labelledby="outcome-title">
+          <h3 id="outcome-title" class="outcome__title">What just happened</h3>
+          <div class="outcome__empty" data-outcome-empty>
+            <svg viewBox="0 0 120 80" aria-hidden="true" focusable="false"><rect x="14" y="10" width="92" height="60" rx="4"></rect><path d="M14 22h92M28 36h48M28 48h64M28 60h30"></path></svg>
+            <p>Make a move and the file will show what TalentFlow did behind the scenes.</p>
+          </div>
+          <div class="outcome__verdict" data-verdict hidden></div>
+          <ol class="outcome__steps" data-steps hidden>
+            <li data-step="rules"><span class="tick" aria-hidden="true"></span><span><b>Rules checked.</b> The move is allowed from this stage.</span></li>
+            <li data-step="record"><span class="tick" aria-hidden="true"></span><span><b>Saved with its history.</b> The change and its audit entry were written together.</span></li>
+            <li data-step="notify"><span class="tick" aria-hidden="true"></span><span><b>Everyone who cares heard.</b> An update is queued for email and webhooks.</span></li>
+          </ol>
+          <ol class="outcome__history" data-history aria-label="Moves in this session"></ol>
+        </aside>
+      </div>
+      <p class="sr-only" role="status" aria-live="polite" data-live></p>
+    </div>
+  </section>
+
+  <!-- 4. Inside -->
+  <section id="inside" class="inside" aria-labelledby="inside-title">
+    <div class="section-head">
+      <p class="kicker">What's inside</p>
+      <h2 id="inside-title" class="section-title">Built like the system you'd want to inherit.</h2>
+    </div>
+    <ul class="cards">
+      <li class="card reveal">
+        <svg class="card__art art-path" viewBox="0 0 260 120" aria-hidden="true" focusable="false">
+          <path class="art-path__road" d="M14 92C60 92 58 30 104 30s50 62 96 62 32-46 50-46"></path>
+          <circle cx="14" cy="92" r="7"></circle><circle cx="104" cy="30" r="7"></circle><circle cx="200" cy="92" r="7"></circle><circle class="art-path__end" cx="250" cy="46" r="9"></circle>
+          <path class="art-path__x" d="M150 22l14 14m0-14l-14 14"></path>
+        </svg>
+        <h3>Rules you can't skip</h3>
+        <p>Nine stages, one way through. A candidate can't jump from application to hire, and offers only move through approval.</p>
+      </li>
+      <li class="card reveal">
+        <svg class="card__art art-ledger" viewBox="0 0 260 120" aria-hidden="true" focusable="false">
+          <rect x="40" y="10" width="180" height="100" rx="4"></rect>
+          <path d="M58 34h120M58 54h96M58 74h110M58 94h70"></path>
+          <circle class="art-ledger__stamp" cx="196" cy="84" r="20"></circle><path class="art-ledger__check" d="M187 84l6 6 12-13"></path>
+        </svg>
+        <h3>A history that can't drift</h3>
+        <p>Every change is written in the same transaction as its audit entry. Both land, or neither does.</p>
+      </li>
+      <li class="card reveal">
+        <svg class="card__art art-mail" viewBox="0 0 260 120" aria-hidden="true" focusable="false">
+          <rect x="22" y="58" width="96" height="50" rx="3"></rect><path d="M22 60l48 30 48-30"></path>
+          <path class="art-mail__flight" d="M120 70C160 40 190 40 230 30"></path>
+          <rect class="art-mail__env" x="206" y="16" width="40" height="28" rx="2"></rect>
+        </svg>
+        <h3>Updates that always arrive</h3>
+        <p>Changes wait in an outbox, then go out to email and your webhooks, retried until they're delivered.</p>
+      </li>
+      <li class="card reveal">
+        <svg class="card__art art-folders" viewBox="0 0 260 120" aria-hidden="true" focusable="false">
+          <path d="M20 30h50l10 10h60v64H20z"></path><path d="M120 22h50l10 10h60v64H120z"></path>
+          <path class="art-folders__lock" d="M118 66h24v20h-24zM123 66v-6a7 7 0 0 1 14 0v6"></path>
+        </svg>
+        <h3>One workspace per team</h3>
+        <p>Tenants never see each other's files. Roles decide who can move a candidate, approve an offer or read the audit log.</p>
+      </li>
+    </ul>
+
+    <div class="record" aria-labelledby="record-title">
+      <div class="record__copy">
+        <h3 id="record-title" class="record__title">Ask the file, not the team.</h3>
+        <p>Who moved this candidate? When did the offer get its second signature? The record answers before anyone has to remember. Scroll, and follow the magnifier down the real audit timeline.</p>
+      </div>
+      <figure class="record__visual" role="img" aria-label="The real candidate record screen with a magnifier moving down the audit timeline: stage changed, attachment uploaded, interview scheduled, candidate created.">
+        <div class="sheet sheet--record">
+          <div class="uiframe" data-ui-frame data-screen="candidate" data-w="1440" data-h="1000" data-cx="256" data-cy="60" data-cw="1184"></div>
+        </div>
+        <div class="record__loupe" aria-hidden="true">
+          <div class="uiframe" data-ui-frame data-screen="candidate" data-w="1440" data-h="1000" data-cx="960" data-cy="360" data-cw="300"></div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- 5. Product -->
+  <section id="product" class="product" aria-labelledby="product-title">
+    <div class="section-head">
+      <p class="kicker">The product</p>
+      <h2 id="product-title" class="section-title">The real screens. Not a mock-up.</h2>
+      <p class="section-lede">Captured from TalentFlow's own web app, running on sample data.</p>
+    </div>
+    <div class="spread" role="img" aria-label="Four real TalentFlow screens dealt onto a desk: the candidate board, a candidate record, an offer waiting for its second approval, and the pipeline report.">
+      <div class="spread__sheet spread__sheet--board"><div class="uiframe" data-ui-frame data-screen="board" data-w="1600" data-h="1000" data-cx="262" data-cy="70" data-cw="1338"></div><p class="note">Drag a card, or use its menu. The keyboard works too.</p></div>
+      <div class="spread__sheet spread__sheet--detail"><div class="uiframe" data-ui-frame data-screen="candidate" data-w="1440" data-h="1000" data-cx="256" data-cy="60" data-cw="1184"></div><p class="note">Who changed what, and when.</p></div>
+      <div class="spread__sheet spread__sheet--offer"><div class="uiframe" data-ui-frame data-screen="offers" data-w="1440" data-h="1000" data-cx="1015" data-cy="0" data-cw="425"></div><p class="note">Two signatures before any offer goes out.</p></div>
+      <div class="spread__sheet spread__sheet--report"><div class="uiframe" data-ui-frame data-screen="reports" data-w="1440" data-h="1000" data-cx="256" data-cy="60" data-cw="1184"></div><p class="note">Counts, never candidate details.</p></div>
+    </div>
+  </section>
+
+  <!-- 6. Voices -->
+  <section class="voices" aria-labelledby="voices-title">
+    <div class="section-head">
+      <p class="kicker">In their words</p>
+      <h2 id="voices-title" class="section-title">For the people who live in the pipeline.</h2>
+    </div>
+    <ul class="quotes">
+      <li class="quote reveal">
+        <blockquote><p>“I finally know why a candidate is where they are. The record answers before I ask.”</p></blockquote>
+        <p class="quote__by"><span class="avatar" aria-hidden="true">HN</span><span><b>Hana Novak</b> Talent lead</span></p>
+      </li>
+      <li class="quote reveal">
+        <blockquote><p>“It's the first approval chain our finance team hasn't argued with. Two signatures, both on file.”</p></blockquote>
+        <p class="quote__by"><span class="avatar" aria-hidden="true">MB</span><span><b>Marcus Bell</b> Hiring manager</span></p>
+      </li>
+      <li class="quote reveal">
+        <blockquote><p>“I read the code over a weekend and could explain every move on Monday.”</p></blockquote>
+        <p class="quote__by"><span class="avatar" aria-hidden="true">AM</span><span><b>Ama Mensah</b> Platform engineer</span></p>
+      </li>
+    </ul>
+    <p class="proof__note">Fictional personas. TalentFlow is a public showcase project.</p>
+  </section>
+
+  <!-- 7. Run -->
+  <section id="run" class="run" aria-labelledby="run-title">
+    <div class="run__copy">
+      <p class="kicker">Run it yourself</p>
+      <h2 id="run-title" class="section-title">Your laptop. The whole stack. One command.</h2>
+      <p class="section-lede">API, web app, database, message broker and workers, with sample users ready to sign in. Needs Docker.</p>
+      <a class="link" href="https://github.com/duthaho/talentflow#quick-start">Read the quick start <span aria-hidden="true">→</span></a>
+    </div>
+    <div class="carbon" data-terminal>
+      <div class="carbon__bar"><span class="carbon__label">Terminal</span><button type="button" class="btn btn--ghost btn--small" data-copy="git clone https://github.com/duthaho/talentflow && cd talentflow && docker compose up -d && make seed">Copy</button></div>
+      <pre class="carbon__body"><code><span class="prompt" aria-hidden="true">$ </span><span data-line data-type>git clone https://github.com/duthaho/talentflow && cd talentflow</span>
+<span class="prompt" aria-hidden="true">$ </span><span data-line data-type>docker compose up -d && make seed</span>
+<span class="ok" data-line>✓ Web app on localhost:3000, sign in as recruiter@talentflow.local</span></code></pre>
+    </div>
+  </section>
+</main>
+
+<footer class="colophon">
+  <div class="colophon__brand">
+    <span class="wordmark__word">Talent<em>Flow</em></span>
+    <p>Built by duthaho as a public showcase of how an enterprise system is designed, built and run. Open-source stack: Python, FastAPI, PostgreSQL, RabbitMQ, Next.js.</p>
+  </div>
+  <ul class="colophon__links">
+    <li><a href="https://github.com/duthaho/talentflow">Source on GitHub</a></li>
+    <li><a href="https://github.com/duthaho">duthaho on GitHub</a></li>
+    <li>No cookies, no tracking.</li>
+  </ul>
+  <p class="colophon__fine">Concept A prototype for DUTH-164. Type: Instrument Serif and Hanken Grotesk (SIL OFL 1.1), self-hosted.</p>
+</footer>
+</body>
+</html>
