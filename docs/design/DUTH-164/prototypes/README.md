@@ -20,6 +20,7 @@ python3 -m http.server 8801 --bind 127.0.0.1 --directory docs/design/DUTH-164/pr
 
 node docs/design/DUTH-164/prototypes/contrast.mjs
 NODE_PATH=<node_modules with playwright> node docs/design/DUTH-164/prototypes/check-layout.cjs
+NODE_PATH=<node_modules with playwright> node docs/design/DUTH-164/prototypes/check-pause.cjs
 ```
 
 No build step and no runtime dependency.
@@ -33,6 +34,7 @@ The product visuals are TalentFlow's own `web/` screens, not mock-ups and not im
   ```sh
   NODE_PATH=web/node_modules node docs/design/DUTH-164/capture/snapshot-ui.cjs
   ```
+  The script rebuilds `prototypes/ui/` from scratch and keeps only `fonts/OFL-geist.txt`, so do not add hand-made files there. The temporary route path is in `.gitignore`, in case a run is killed before it cleans up.
 - `shared/ui-frame.js` embeds the snapshots as sandboxed iframes (`sandbox="allow-same-origin"`, no scripts, `aria-hidden`). It crops and zooms them, swaps light and dark with the theme, and moves a **real board card** between columns with a FLIP animation for the hero sequences.
 - Each visual has its own `role="img"` text alternative on the parent figure.
 
@@ -47,7 +49,7 @@ The brief allowed GSAP, Three.js, Lottie or Rive. Nothing here needed them, and 
 ## Shared
 
 - **Demo engine** (`shared/demo-engine.js`): six fictional candidates, in memory only. It checks moves in the API's order: offer-flow guard, then approved-offer guard, then state machine. A refused move shows the API's exact `422` detail. The rules are hand-mirrored for the prototype; stage 2 generates them (`rules.json` and its drift guard, AC14). The page no longer shows the JSON envelope or version tags; what the server does is told visually.
-- **Motion helpers** (`shared/motion.js`): reveal on view, count-up, typed terminal, copy button, theme toggle, and a pausable loop. Hero loops have a Pause control (WCAG 2.2.2) and stop when off-screen.
+- **Motion helpers** (`shared/motion.js`): reveal on view, count-up, typed terminal, copy button, theme toggle, and a pausable hero loop. The hero sequences have a Pause control (WCAG 2.2.2) and also pause off-screen. While paused, the hero does not change at all: each sequence advances only through `ctl.wait()` (a timer that counts playing time only) and `ctl.step()` (which waits for Play), and every running CSS or Web animation in the hero, including the card move inside the board iframe, is paused and resumed where it stopped.
 - **Keyboard**: every demo move works without a pointer. In Case File, Move opens a menu (arrow keys, Esc). In Signal Path, you select a card, then press "Move here" on a stage (Esc cancels). Results are announced in a live region.
 - **Privacy**: CSP meta `default-src 'self'; frame-src 'self'; connect-src 'none'`. Fonts are self-hosted, there are no analytics and nothing is written to storage.
 - **Fonts**: latin `woff2` subsets from Fontsource 5.3.0. The snapshots carry Geist, which `web/` uses. All are SIL OFL 1.1; the licence texts are in `fonts/` and `ui/fonts/`.
@@ -96,12 +98,13 @@ The page is an exploded systems view. A stage change is a signal of light that d
 ## Verification (2026-11-30)
 
 - Playwright, Chromium, 390 × 844 and 1440 × 900, light and dark, with demo moves:
-  - 289 requests, **0 third-party**.
+  - 262 requests, **0 third-party**.
   - 0 CSP violations or page errors.
   - No cookies; `localStorage` and `sessionStorage` empty; no service worker.
   - `scrollWidth` equals `clientWidth` in all 8 combinations.
 - Reduced motion: no running animation longer than 1 ms on either page after a full scroll.
 - axe-core (WCAG 2.0, 2.1 and 2.2 A + AA rules) at 390 and 1440 px, light and dark, after a full scroll and an interaction: 0 violations. The snapshot iframes are decorative and `aria-hidden`; the real screens inside them are covered by `web/`'s own tests.
+- `check-pause.cjs`: 60/60 PASS. Each concept is paused at 5 points, including in the middle of a card move and just before the board resets. For 4.5 s it checks that the hero DOM, board card positions and every animation clock stay unchanged, with 0 running animations, and that Play resumes. On the previous head `ca74bd8` it fails 30 checks (exit 1).
 - `check-layout.cjs`: 16/16 PASS. It checks for no horizontal scroll at 390 px before and after moves, and that `?theme=` only accepts `light` or `dark`.
 - `contrast.mjs`: 84/84 pairs pass. Text is at least 4.5:1, focus indicators at least 3:1, and the terminal colours are included.
 - Keyboard-only: both demos complete an accepted move and a refused move. Esc closes the menu (A) or clears the selection (B) and returns focus.

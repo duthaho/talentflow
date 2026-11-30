@@ -111,41 +111,91 @@
     });
   }
 
-  // A looping sequence that the visitor can pause (WCAG 2.2.2). It also pauses off-screen.
-  function loop(button, run) {
+  // A looping hero sequence the visitor can pause (WCAG 2.2.2); it also pauses off-screen.
+  // `run(ctl)` must only advance through ctl.wait() and ctl.step(), so a pause holds the
+  // sequence exactly where it is: timers stop counting, pending steps wait, and every
+  // running animation in `root` (and in the same-origin iframes inside it) is paused.
+  function loop(button, root, run) {
     var playing = !reduce.matches;
     var visible = true;
-    var busy = false;
-    function sync() {
+    var held = [];
+    var waiters = [];
+
+    function active() {
+      return playing && visible;
+    }
+
+    function animations() {
+      var list = root.getAnimations({ subtree: true });
+      root.querySelectorAll("iframe").forEach(function (f) {
+        var d = f.contentDocument;
+        if (d && d.getAnimations) list = list.concat(d.getAnimations());
+      });
+      return list;
+    }
+
+    function apply() {
+      if (active()) {
+        held.forEach(function (a) {
+          if (a.playState === "paused") a.play();
+        });
+        held = [];
+        var ready = waiters;
+        waiters = [];
+        ready.forEach(function (resolve) { resolve(); });
+      } else {
+        animations().forEach(function (a) {
+          if (a.playState === "running") {
+            a.pause();
+            held.push(a);
+          }
+        });
+      }
       button.setAttribute("aria-pressed", String(!playing));
       button.querySelector("[data-label]").textContent = playing ? "Pause" : "Play";
     }
-    function tick() {
-      if (busy || !playing || !visible) return;
-      busy = true;
-      run(function () {
-        return playing && visible;
-      }).then(function () {
-        busy = false;
-        setTimeout(tick, 900);
+
+    function gate() {
+      return active() ? Promise.resolve() : new Promise(function (resolve) { waiters.push(resolve); });
+    }
+
+    function wait(ms) {
+      return new Promise(function (resolve) {
+        var left = ms;
+        var last = performance.now();
+        (function tick() {
+          var now = performance.now();
+          if (active()) left -= now - last;
+          last = now;
+          if (left <= 0) gate().then(resolve);
+          else setTimeout(tick, Math.min(40, Math.max(1, left)));
+        })();
       });
     }
+
+    var ctl = {
+      wait: wait,
+      step: function (fn) {
+        return gate().then(fn);
+      },
+    };
+
     button.addEventListener("click", function () {
       playing = !playing;
-      sync();
-      tick();
+      apply();
     });
     new IntersectionObserver(function (entries) {
       visible = entries[0].isIntersecting;
-      tick();
-    }).observe(button.closest("section") || document.body);
-    sync();
-    tick();
-    return {
-      get playing() {
-        return playing;
-      },
-    };
+      apply();
+    }).observe(root);
+    apply();
+
+    (function cycle() {
+      gate()
+        .then(function () { return run(ctl); })
+        .then(function () { return wait(900); })
+        .then(cycle);
+    })();
   }
 
   function themeToggle(defaultTheme, onChange) {

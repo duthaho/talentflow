@@ -1,13 +1,11 @@
 // Usage: NODE_PATH=<dir with playwright> node check-layout.cjs [prototypes-dir]
 // Fails when either prototype scrolls horizontally at 390 px, before or after demo moves,
 // or when ?theme= accepts a value other than light|dark.
-const http = require("http");
-const fs = require("fs");
 const path = require("path");
 const { chromium } = require("playwright");
+const { serve } = require("./test-server.cjs");
 
 const ROOT = path.resolve(process.argv[2] || __dirname);
-const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2" };
 
 const flows = {
   "case-file": [
@@ -30,33 +28,13 @@ const flows = {
   ],
 };
 
-function serve() {
-  const server = http.createServer((req, res) => {
-    let file;
-    try {
-      file = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));
-    } catch {
-      res.writeHead(400).end();
-      return;
-    }
-    const rel = path.relative(ROOT, file);
-    if (rel.startsWith("..") || path.isAbsolute(rel) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-      res.writeHead(404).end();
-      return;
-    }
-    res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" });
-    fs.createReadStream(file).pipe(res);
-  });
-  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
-}
-
 const measure = (p) => p.evaluate(() => {
   const d = document.documentElement;
   return { scrollWidth: d.scrollWidth, clientWidth: d.clientWidth };
 });
 
 (async () => {
-  const server = await serve();
+  const server = await serve(ROOT);
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
   let failures = 0;

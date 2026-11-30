@@ -40,27 +40,33 @@
     seal.classList.add("is-on", "is-pressing");
   }
 
-  function journey(go) {
+  function journey(ctl) {
     return UI.ready(board).then(function () {
-      var chain = M.wait(700);
+      var chain = ctl.wait(700);
       JOURNEY.forEach(function (step) {
-        chain = chain.then(function () {
-          if (!go()) return;
-          logLine(step[1], step[2]);
-          return UI.moveCard(board, LENA, step[0], accent()).then(function () { return M.wait(1100); });
-        });
+        chain = chain
+          .then(function () {
+            return ctl.step(function () {
+              logLine(step[1], step[2]);
+              return UI.moveCard(board, LENA, step[0], accent());
+            });
+          })
+          .then(function () { return ctl.wait(1100); });
       });
       return chain
         .then(function () {
-          if (!go()) return;
-          pressSeal();
-          logLine("Fri 16:23", "Hired. Case closed and on file");
-          return M.wait(3600);
+          return ctl.step(function () {
+            pressSeal();
+            logLine("Fri 16:23", "Hired. Case closed and on file");
+          });
         })
+        .then(function () { return ctl.wait(3600); })
         .then(function () {
-          seal.classList.remove("is-on", "is-pressing");
-          log.textContent = "";
-          return UI.reset(board);
+          return ctl.step(function () {
+            seal.classList.remove("is-on", "is-pressing");
+            log.textContent = "";
+            return UI.reset(board);
+          });
         });
     });
   }
@@ -76,7 +82,7 @@
       seal.classList.add("is-on");
     });
   } else {
-    M.loop($("[data-journey-toggle]"), journey);
+    M.loop($("[data-journey-toggle]"), $(".hero"), journey);
   }
 
   /* Signature 2: the magnifier follows the real audit timeline as the section scrolls. */

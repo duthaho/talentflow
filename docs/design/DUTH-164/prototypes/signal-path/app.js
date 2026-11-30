@@ -29,37 +29,55 @@
     beam.classList.add("is-off");
   }
 
-  function pulse(stage, go) {
-    clearLights();
-    legend[0].classList.add("is-lit");
-    planes[0].classList.add("is-lit");
-    return UI.moveCard(board, LENA, stage, signal())
+  function pulse(stage, ctl) {
+    return ctl
+      .step(function () {
+        clearLights();
+        legend[0].classList.add("is-lit");
+        planes[0].classList.add("is-lit");
+        return UI.moveCard(board, LENA, stage, signal());
+      })
       .then(function () {
-        if (!go()) return;
-        beam.classList.remove("is-off");
-        void beam.getBoundingClientRect();
-        beam.classList.add("is-on");
+        return ctl.step(function () {
+          beam.classList.remove("is-off");
+          void beam.getBoundingClientRect();
+          beam.classList.add("is-on");
+        });
+      })
+      .then(function () {
         return [1, 2, 3].reduce(function (p, i) {
-          return p.then(function () { return M.wait(420); }).then(function () {
-            planes[i].classList.add("is-lit");
-            legend[i].classList.add("is-lit");
-          });
+          return p
+            .then(function () { return ctl.wait(420); })
+            .then(function () {
+              return ctl.step(function () {
+                planes[i].classList.add("is-lit");
+                legend[i].classList.add("is-lit");
+              });
+            });
         }, Promise.resolve());
       })
-      .then(function () { return M.wait(350); })
       .then(function () {
-        chips.forEach(function (c, i) { setTimeout(function () { c.classList.add("is-on"); }, M.reduce.matches ? 0 : i * 220); });
-        return M.wait(1700);
-      });
+        return chips.reduce(function (p, c) {
+          return p
+            .then(function () { return ctl.wait(c === chips[0] ? 350 : 220); })
+            .then(function () { return ctl.step(function () { c.classList.add("is-on"); }); });
+        }, Promise.resolve());
+      })
+      .then(function () { return ctl.wait(1700); });
   }
 
-  function journey(go) {
+  function journey(ctl) {
     return UI.ready(board).then(function () {
       return STEPS.reduce(function (p, stage) {
-        return p.then(function () { if (go()) return pulse(stage, go); });
-      }, M.wait(500))
-        .then(function () { return M.wait(1200); })
-        .then(function () { clearLights(); return UI.reset(board); });
+        return p.then(function () { return pulse(stage, ctl); });
+      }, ctl.wait(500))
+        .then(function () { return ctl.wait(1200); })
+        .then(function () {
+          return ctl.step(function () {
+            clearLights();
+            return UI.reset(board);
+          });
+        });
     });
   }
 
@@ -72,7 +90,7 @@
       chips.forEach(function (c) { c.classList.add("is-on"); });
     });
   } else {
-    M.loop($("[data-hero-toggle]"), journey);
+    M.loop($("[data-hero-toggle]"), $(".hero"), journey);
   }
 
   /* Signature 2: the stack opens with scroll (CSS view timeline); steps light as they pass. */
