@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>TalentFlow — The Case File (concept A prototype)</title>
+<link rel="preload" href="../fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<script src="../shared/demo-engine.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#demo">Skip to the demo</a>
+
+<header class="masthead">
+  <div class="masthead__inner">
+    <a class="wordmark" href="#top">
+      <span class="wordmark__word">Talent<em>Flow</em></span>
+      <span class="wordmark__no" aria-hidden="true">File No. TF</span>
+    </a>
+    <nav class="masthead__nav" aria-label="Primary">
+      <a href="#demo">Demo</a>
+      <a href="https://github.com/duthaho/talentflow">Source</a>
+      <button type="button" class="theme" data-theme-toggle aria-pressed="false">Dark</button>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero" aria-labelledby="hero-title">
+    <p class="docket">
+      <span>Case file</span>
+      <span>Hiring workflow, multi-tenant</span>
+      <span>Opened 30&nbsp;Nov&nbsp;2026</span>
+    </p>
+
+    <div class="hero__grid">
+      <h1 id="hero-title" class="hero__title">
+        <span class="ink">Every hire is a case.</span>
+        <span class="ink ink--2">Every move leaves <em>a record.</em></span>
+      </h1>
+
+      <div class="hero__body">
+        <p class="hero__lede">
+          TalentFlow is a hiring workflow platform built as an enterprise-architecture showcase.
+          A state machine rules every stage change, one transaction writes it with its audit
+          entry, and an outbox delivers the event. It runs on your machine with one command.
+        </p>
+        <div class="hero__actions">
+          <a class="btn" href="#demo" data-focus-demo>Try the demo</a>
+          <a class="quiet" href="https://github.com/duthaho/talentflow">View the source <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+
+      <aside class="note hero__note" aria-label="Margin note">
+        <p class="note__label">Note 1</p>
+        <p>Nine stages, three of them terminal. The rules live on the server; the screen only
+          shows what the server allows.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section id="demo" class="file" aria-labelledby="demo-title" tabindex="-1">
+    <div class="file__head">
+      <p class="file__exhibit">Exhibit B</p>
+      <h2 id="demo-title" class="file__title">The open file</h2>
+      <p class="file__req"><span class="mono" data-req-id></span> <span data-req-title></span></p>
+      <p class="file__sample"><span class="dot" aria-hidden="true"></span> Fictional sample data. Nothing leaves your browser.</p>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Filter the register by stage" data-tabs></div>
+
+    <div class="file__grid">
+      <div class="register">
+        <table class="register__table">
+          <caption class="sr-only">Candidates in this requisition, with their stage and version</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="col-no">No.</th>
+              <th scope="col">Candidate</th>
+              <th scope="col">Stage</th>
+              <th scope="col" class="col-v">Ver.</th>
+              <th scope="col" class="col-act"><span class="sr-only">Action</span></th>
+            </tr>
+          </thead>
+          <tbody data-register></tbody>
+        </table>
+        <div class="register__foot">
+          <p class="hint">Choose <b>Move</b> on any row. Try a move the rules forbid, too: <span class="mono">Applied → Hired</span>.</p>
+          <button type="button" class="btn btn--ghost" data-reset>Reset demo</button>
+        </div>
+      </div>
+
+      <aside class="log" aria-labelledby="log-title">
+        <h3 id="log-title" class="log__title">Case log</h3>
+        <p class="log__sub">What the server records for each accepted move.</p>
+        <div class="verdict" data-verdict hidden></div>
+        <ol class="log__list" data-log></ol>
+        <p class="log__empty" data-log-empty>No entries yet. The file is unchanged.</p>
+      </aside>
+    </div>
+    <p class="sr-only" role="status" aria-live="polite" data-live></p>
+  </section>
+</main>
+
+<footer class="colophon">
+  <p>Concept A prototype for DUTH-164. Hero and demo only. Type: Instrument Serif, IBM Plex Mono (SIL OFL 1.1), self-hosted.</p>
+</footer>
+</body>
+</html>

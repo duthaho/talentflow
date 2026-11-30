@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>TalentFlow — Signal Path (concept B prototype)</title>
+<link rel="preload" href="../fonts/hanken-grotesk-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<script src="../shared/demo-engine.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#demo">Skip to the demo</a>
+
+<header class="bar">
+  <a class="mark" href="#top">
+    <svg class="mark__glyph" viewBox="0 0 40 16" aria-hidden="true" focusable="false">
+      <circle cx="4" cy="8" r="3.25"></circle>
+      <path d="M8 8 H18 L22 3 H36"></path>
+      <circle class="mark__end" cx="36" cy="3" r="2.5"></circle>
+    </svg>
+    <span class="mark__word">talentflow</span>
+  </a>
+  <nav class="bar__nav" aria-label="Primary">
+    <a href="#demo"><span class="coord" aria-hidden="true">02</span> Demo</a>
+    <a href="https://github.com/duthaho/talentflow"><span class="coord" aria-hidden="true">GH</span> Source</a>
+    <button type="button" class="theme" data-theme-toggle aria-pressed="true">Light</button>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="ruler" aria-hidden="true">
+      <span>A</span><span>B</span><span>C</span><span>D</span><span>E</span><span>F</span>
+      <span>G</span><span>H</span><span>I</span><span>J</span><span>K</span><span>L</span>
+    </div>
+    <div class="hero__grid">
+      <p class="tag"><span class="coord">01</span> Hiring workflow · multi-tenant · runs locally</p>
+      <h1 id="hero-title" class="hero__title">Move a candidate.<br><span class="hero__accent">Watch the system answer.</span></h1>
+      <p class="hero__lede">
+        TalentFlow is a hiring platform built to show enterprise architecture end to end.
+        A state machine checks every move. One transaction writes the change and its audit entry.
+        An outbox delivers the event. One command runs it on your machine.
+      </p>
+      <div class="hero__actions">
+        <a class="btn" href="#demo" data-focus-demo>Try the demo</a>
+        <a class="link" href="https://github.com/duthaho/talentflow">View the source <span aria-hidden="true">↗</span></a>
+      </div>
+      <dl class="spec">
+        <div><dt>Stages</dt><dd>9 <span>3 terminal</span></dd></div>
+        <div><dt>Write path</dt><dd>1 tx <span>row + audit + outbox</span></dd></div>
+        <div><dt>Events</dt><dd>CloudEvents 1.0 <span>AsyncAPI catalogue</span></dd></div>
+        <div><dt>Decisions</dt><dd>ADRs <span>linked to code</span></dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="demo" class="demo" aria-labelledby="demo-title" tabindex="-1">
+    <header class="demo__head">
+      <p class="tag"><span class="coord">02</span> Live trace</p>
+      <h2 id="demo-title" class="demo__title">Send one move through the system</h2>
+      <p class="demo__sub">Pick a candidate, then a target stage. The schematic follows the path the request takes on the server.</p>
+      <p class="sample"><span class="sample__dot" aria-hidden="true"></span> Fictional sample data · simulated in your browser</p>
+    </header>
+
+    <div class="demo__grid">
+      <div class="board">
+        <div class="board__head">
+          <p class="board__req"><span class="mono" data-req-id></span> <span data-req-title></span></p>
+          <button type="button" class="btn btn--ghost" data-reset>Reset demo</button>
+        </div>
+        <p class="board__step" data-step>1 · Select a candidate</p>
+        <ol class="lanes" data-lanes></ol>
+      </div>
+
+      <div class="trace" aria-labelledby="trace-title">
+        <h3 id="trace-title" class="trace__title"><span class="coord">TR</span> Request trace</h3>
+        <ol class="path" data-path>
+          <li class="node" data-node="command">
+            <span class="node__id">N1</span>
+            <span class="node__name">PATCH /v1/candidate-cases/{id}/stage</span>
+            <span class="node__note" data-note="command">Generic stage command, If-Match: version</span>
+          </li>
+          <li class="node" data-node="guard">
+            <span class="node__id">N2</span>
+            <span class="node__name">Guards → state machine</span>
+            <span class="node__note" data-note="guard">Offer-flow guard, approved-offer guard, transition table</span>
+          </li>
+          <li class="node node--tx" data-node="tx">
+            <span class="node__id">N3</span>
+            <span class="node__name">One Postgres transaction</span>
+            <span class="node__rows">
+              <span data-row="row">candidate_cases <b data-version>v—</b></span>
+              <span data-row="audit">audit_log</span>
+              <span data-row="outbox">outbox_events</span>
+            </span>
+          </li>
+          <li class="node" data-node="relay">
+            <span class="node__id">N4</span>
+            <span class="node__name">Outbox relay → RabbitMQ</span>
+            <span class="node__note">Leased delivery, routing key = event type</span>
+          </li>
+          <li class="node node--fan" data-node="consumers">
+            <span class="node__id">N5</span>
+            <span class="node__name">Consumers</span>
+            <span class="node__rows">
+              <span>webhooks</span>
+              <span>notifications</span>
+            </span>
+          </li>
+        </ol>
+        <div class="envelope" data-envelope hidden>
+          <p class="envelope__label"><span class="coord">EV</span> <span data-envelope-type></span></p>
+          <pre data-envelope-json></pre>
+        </div>
+        <p class="refusal" data-refusal hidden></p>
+      </div>
+    </div>
+    <p class="sr-only" role="status" aria-live="polite" data-live></p>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>Concept B prototype for DUTH-164. Hero and demo only. Type: Hanken Grotesk, JetBrains Mono (SIL OFL 1.1), self-hosted.</p>
+</footer>
+</body>
+</html>
