@@ -67,14 +67,39 @@ State of `main` at `79c656b`:
 A client-only sandbox that renders a small pipeline from bundled sample data (one tenant, one requisition, 5–8 fictional candidates whose names come from a fixed seed list).
 
 - The visitor moves a candidate between stages with a pointer (drag or click) **and** with the keyboard (focus a card, choose a target stage from an accessible menu). Drag is never the only way.
-- Every move is checked against the same transition table as `candidate_state_machine.py`. An illegal move (e.g. `applied → hired`) is refused with the explanation the API would give. Showing the rule is the point.
+- Every move is checked against the rules of the **generic stage command** `PATCH /v1/candidate-cases/{candidate_case_id}/stage` (`TransitionCandidate.handle` in `app/modules/candidates/application/transition_candidate.py`), which is stricter than the state machine alone. A refused move shows the message the API returns as the `422` `detail` for that rule. Showing the rule is the point. The rules, in the order the API applies them:
+  1. **Offer-flow guard (DUTH-105):** any target in `offer_pending_approval`, `offer_approved` or `offer_rejected` is refused with "Offer stages can only be changed through the offers flow". The board still shows those columns, like `web/` does.
+  2. **Approved-offer guard:** `offer_approved → hired` needs an approved offer. Each sample candidate carries an `approved_offer` flag. The seeded `offer_approved` candidate has one, so hiring them is allowed, and the demo says the offer was approved through the offers flow.
+  3. **State machine:** the target must be in `_ALLOWED_TRANSITIONS` (`app/modules/workflow/domain/candidate_state_machine.py`), e.g. `applied → hired` is refused.
+- The effective move set is therefore the same as `GENERIC_STAGE_TRANSITIONS` in `web/src/lib/pipeline/stages.ts`. `start_date` is not modelled. The demo never sends it, which the API accepts.
 - Each accepted move shows, beside the board, what TalentFlow does on the server: the version increment (optimistic locking), the audit entry, and the `candidate_case.stage_changed.v1` event envelope as it would be written to the outbox. Field names follow `docs/events/asyncapi.yaml`.
 - A "Reset demo" control restores the initial data. State lives in memory only: no `localStorage`, no cookies, no network.
 - A persistent label says the data is fictional sample data.
 - The demo bundle loads after the hero is interactive (deferred import or on near-viewport), so it does not count against LCP.
 - Out of scope for the demo: interviews, offers, approvals, auth and multi-tenancy switching. The "Real product" section shows those as screenshots.
 
-**Drift guard:** the transition table and event field names live in `apps/landing` as JSON. A test in the Python suite asserts the JSON equals `_ALLOWED_TRANSITIONS`, and that the event fields match the `candidate_case.stage_changed.v1` schema in `docs/events/asyncapi.yaml`. A backend change that breaks the demo's truthfulness fails CI.
+**Drift guard:** the rules live in `apps/landing` as one JSON file (see Contract). A Vitest test in `apps/landing` reads the backend sources, the same way `web/src/lib/pipeline/stages.test.ts` does today, and asserts that: the transition table equals `_ALLOWED_TRANSITIONS`; the offer-guard stage set and both refusal messages equal those in `transition_candidate.py`; and the envelope fields equal the required fields of `CandidateCaseStageChangedData` in `docs/events/asyncapi.yaml`. A backend change that makes the demo untruthful fails CI. Whether `apps/landing` and `web/` share one rules module instead of each keeping a mirror is decided by Đông-SA at `plan` (see Reviews at plan).
+
+## Contract
+
+There is no API contract: the landing page calls nothing. The only contract is the demo rules file `apps/landing/src/demo/rules.json`, guarded by the drift test:
+
+```json
+{
+  "source_commit": "<sha the file was checked against>",
+  "stages": ["applied", "screening", "interviewing", "offer_pending_approval", "offer_approved", "offer_rejected", "hired", "rejected", "withdrawn"],
+  "allowed_transitions": { "applied": ["screening", "rejected", "withdrawn"], "...": [] },
+  "offer_flow_stages": ["offer_pending_approval", "offer_approved", "offer_rejected"],
+  "messages": {
+    "offer_flow": "Offer stages can only be changed through the offers flow",
+    "approved_offer_required": "An approved offer is required before hiring a candidate",
+    "invalid_transition": "Invalid candidate stage transition: {from} -> {to}"
+  },
+  "stage_changed_fields": ["candidate_case_id", "from_stage", "to_stage", "version"]
+}
+```
+
+The envelope the demo shows is the CloudEvents 1.0 structured envelope of ADR-006 (the envelope schema in `docs/events/asyncapi.yaml`, whose required attributes start with `specversion`, `id`, `source`, `type`), filled with fictional IDs. The drift test also checks that the demo renders every required envelope attribute.
 
 ## Competitive research
 
@@ -145,10 +170,11 @@ Page and content:
 Interactive demo:
 
 - AC10: Given the demo, when a visitor moves a candidate along an allowed transition, then the card moves, the version increments, an audit entry appears, and a `candidate_case.stage_changed.v1` envelope with the correct `from_stage`, `to_stage` and `version` is shown.
-- AC11: Given the demo, when a visitor attempts a transition not in the state machine (e.g. `applied → hired`, or any move out of `hired`), then the move is refused, the card stays, and the reason is shown and announced to assistive technology.
+- AC11: Given the demo, when a visitor attempts a move the generic stage command refuses, then the move is refused, the card stays, and the API's reason for that rule is shown and announced to assistive technology. At least these cases are tested: `applied → hired` and any move out of `hired` (state machine); `interviewing → offer_pending_approval` and `offer_pending_approval → offer_approved` (offer-flow guard).
+- AC11a: Given the seeded `offer_approved` candidate with an approved offer, when the visitor moves them to `hired`, then the move is accepted. Given a sample candidate in `offer_approved` with `approved_offer: false` (unit test only), then the move is refused with the approved-offer message.
 - AC12: Given only a keyboard, when a visitor uses the demo, then every action available by pointer (select a card, move it, reset) is reachable and operable with a visible focus indicator, and no action depends on drag.
 - AC13: Given the demo in use, when network requests and storage are inspected, then the demo makes zero network requests and writes nothing to cookies, `localStorage` or `sessionStorage`. Reset restores the initial data.
-- AC14: Given the backend state machine or the `stage_changed` schema changes, when CI runs, then the drift test fails until the demo's JSON is updated.
+- AC14: Given a change to `_ALLOWED_TRANSITIONS`, to the offer-stage set or refusal messages in `transition_candidate.py`, or to the required fields of `CandidateCaseStageChangedData`, when CI runs, then the drift test fails until `rules.json` is updated.
 
 Quality bars (enforced in CI on the production build):
 
@@ -157,12 +183,22 @@ Quality bars (enforced in CI on the production build):
 - AC17: Given axe-core in Playwright on the home page (with the demo open) and the 404, at 390 px and 1440 px, when it runs, then it reports zero violations of WCAG 2.2 A/AA rules. A manual check (keyboard-only pass, VoiceOver or NVDA pass, 200 % zoom and 320 px reflow) is recorded in the QA comment.
 - AC18: Given `prefers-reduced-motion: reduce`, when the page is used, then no transform, scroll-linked or path-draw animation runs, and every state change is still communicated (Playwright test with emulated media).
 - AC19: Given the deployed page, when its requests are inspected, then every request goes to the site's own origin (fonts and images self-hosted, no third-party scripts), and no cookies are set.
-- AC20: Given the HTML, when inspected, then it carries a meta Content-Security-Policy limiting scripts, styles, fonts, images and connections to `'self'` (plus hashes the static export needs), and `frame-ancestors` is documented as a GitHub Pages limitation.
+- AC20: Given the built HTML, when inspected, then every page carries a meta Content-Security-Policy with `default-src 'self'`, `script-src 'self'` plus `sha256-` hashes only, **no `'unsafe-inline'` and no `'unsafe-eval'` in `script-src`**, `connect-src 'self'`, `object-src 'none'`, `base-uri 'self'` and `form-action 'none'`. Next's inline scripts change per build, so the hashes are computed by a post-build step from the exported HTML, and a test fails the build if any inline script lacks a matching hash. `frame-ancestors` cannot be set from a meta tag; this is documented as a GitHub Pages limitation.
 
 Delivery:
 
 - AC21: Given a merge to `main` that touches `apps/landing/**`, when the Pages workflow runs, then it builds, tests and deploys to GitHub Pages. PRs run build, lint, unit tests, Lighthouse CI and axe but never deploy.
 - AC22: Given the repo docs, when read, then an ADR records the static-site and hosting decision, `apps/landing/README.md` covers local dev, build, tests and deploy, and the root README links the live page.
+
+## Reviews at plan
+
+| Who | When | What they deliver |
+|---|---|---|
+| Đông-SA | `plan` | Confirms `apps/landing` placement and the static-export/Pages architecture. Decides the drift-guard design (one shared rules module for `web/` and `apps/landing`, or two guarded mirrors) and records it in the landing ADR. |
+| Hoàng-Security | `plan`, then `security_review` on the implementation PR | Threat model for the first publicly hosted surface: the Pages deploy workflow (`pages: write`, `id-token: write` scoped to the deploy job, actions pinned by SHA, no secrets), the meta CSP and its hash generation (AC20), the no-third-party/no-storage guarantee (AC13, AC19), screenshot PII (seed data only) and public author info. **The implementation PR goes through `security_review`; no `skip-security`.** |
+| Diễm-QA | `plan`, then `qa` | Test plan for AC10–AC18: demo rule cases, keyboard and screen-reader passes, reduced motion, Lighthouse and axe in CI. Runs and records the manual a11y pass (AC17) in `qa`. |
+| Hiếu-FE | `plan` (prototypes), then `in_progress` | Builds the two concept prototypes (AC2), then implements the chosen concept. |
+| Trung-PM | `code_review` | Code review, including design review against the "patterns to avoid" table. |
 
 ## Constraints
 
