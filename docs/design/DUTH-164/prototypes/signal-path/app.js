@@ -1,172 +1,247 @@
 (function () {
   "use strict";
 
-  var TF = window.TalentFlowDemo;
-  var demo = TF.createDemo();
-  var root = document.documentElement;
-  root.classList.add("js");
+  var M = window.TFMotion;
+  var UI = window.TFUI;
+  var D = window.TalentFlowDemo;
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 
-  var $ = function (sel) { return document.querySelector(sel); };
-  var lanes = $("[data-lanes]");
-  var step = $("[data-step]");
-  var path = $("[data-path]");
-  var envelope = $("[data-envelope]");
-  var refusal = $("[data-refusal]");
-  var live = $("[data-live]");
-  var selected = null;
-  var TERMINAL = ["hired", "rejected", "withdrawn"];
-  var RULE_HINT = { offer_flow: "offers flow only", approved_offer_required: "needs approved offer", invalid_transition: "not in table" };
+  M.themeToggle("dark", UI.refreshTheme);
+  UI.init();
+  $$(".inspect").forEach(function (el) { el.classList.add("reveal-zoom"); });
 
-  $("[data-req-id]").textContent = TF.REQUISITION.id;
-  $("[data-req-title]").textContent = TF.REQUISITION.title;
+  /* Signature 1: a real card moves on the board, and a signal drops through every layer below it. */
+  var LENA = "c0a8f1e2-0003-4f6b-8a10-000000000003";
+  var STEPS = ["screening", "interviewing", "offer_pending_approval", "offer_approved"];
+  var board = $("[data-hero-board]");
+  var planes = $$("[data-plane]");
+  var legend = $$("[data-legend]");
+  var beam = $("[data-beam]");
+  var chips = $$("[data-chip]");
+  var signal = function () { return getComputedStyle(document.documentElement).getPropertyValue("--signal").trim(); };
 
-  function el(tag, cls, text) {
-    var node = document.createElement(tag);
-    if (cls) node.className = cls;
-    if (text != null) node.textContent = text;
-    return node;
+  function clearLights() {
+    planes.forEach(function (p) { p.classList.remove("is-lit"); });
+    legend.forEach(function (l) { l.classList.remove("is-lit"); });
+    chips.forEach(function (c) { c.classList.remove("is-on"); });
+    beam.classList.remove("is-on");
+    beam.classList.add("is-off");
   }
 
-  function render(focusKey) {
-    lanes.textContent = "";
-    var sel = selected ? demo.find(selected) : null;
-    TF.STAGES.forEach(function (stage, i) {
-      var li = el("li", "lane" + (TERMINAL.indexOf(stage) !== -1 ? " lane--terminal" : ""));
-      var name = el("span", "lane__name");
-      name.appendChild(el("i", null, "S" + (i + 1)));
-      name.appendChild(document.createTextNode(TF.LABELS[stage]));
-      li.appendChild(name);
-      var body = el("div", "lane__body");
-      demo.candidates().filter(function (c) { return c.stage === stage; }).forEach(function (c) {
-        var chip = el("button", "chip");
-        chip.type = "button";
-        chip.dataset.card = c.id;
-        chip.setAttribute("aria-pressed", String(selected === c.id));
-        chip.appendChild(document.createTextNode(c.name));
-        chip.appendChild(el("small", null, "v" + c.version));
-        body.appendChild(chip);
+  function pulse(stage, go) {
+    clearLights();
+    legend[0].classList.add("is-lit");
+    planes[0].classList.add("is-lit");
+    return UI.moveCard(board, LENA, stage, signal())
+      .then(function () {
+        if (!go()) return;
+        beam.classList.remove("is-off");
+        void beam.getBoundingClientRect();
+        beam.classList.add("is-on");
+        return [1, 2, 3].reduce(function (p, i) {
+          return p.then(function () { return M.wait(420); }).then(function () {
+            planes[i].classList.add("is-lit");
+            legend[i].classList.add("is-lit");
+          });
+        }, Promise.resolve());
+      })
+      .then(function () { return M.wait(350); })
+      .then(function () {
+        chips.forEach(function (c, i) { setTimeout(function () { c.classList.add("is-on"); }, M.reduce.matches ? 0 : i * 220); });
+        return M.wait(1700);
       });
-      if (sel && sel.stage !== stage) {
-        var verdict = demo.check(sel.id, stage);
-        var t = el("button", "target " + (verdict.ok ? "target--ok" : "target--no"), verdict.ok ? "Move here" : RULE_HINT[verdict.rule]);
-        t.type = "button";
-        t.dataset.target = stage;
-        t.appendChild(el("span", "sr-only", ": move " + sel.name + " to " + TF.LABELS[stage] + (verdict.ok ? "" : ", the server will refuse this")));
-        body.appendChild(t);
+  }
+
+  function journey(go) {
+    return UI.ready(board).then(function () {
+      return STEPS.reduce(function (p, stage) {
+        return p.then(function () { if (go()) return pulse(stage, go); });
+      }, M.wait(500))
+        .then(function () { return M.wait(1200); })
+        .then(function () { clearLights(); return UI.reset(board); });
+    });
+  }
+
+  if (M.reduce.matches) {
+    $("[data-hero-toggle]").hidden = true;
+    UI.ready(board).then(function () {
+      STEPS.forEach(function (s) { UI.moveCard(board, LENA, s, signal()); });
+      planes.forEach(function (p) { p.classList.add("is-lit"); });
+      legend.forEach(function (l) { l.classList.add("is-lit"); });
+      chips.forEach(function (c) { c.classList.add("is-on"); });
+    });
+  } else {
+    M.loop($("[data-hero-toggle]"), journey);
+  }
+
+  /* Signature 2: the stack opens with scroll (CSS view timeline); steps light as they pass. */
+  var xsteps = $$(".xstep");
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (e.isIntersecting) {
+        xsteps.forEach(function (s) { s.classList.toggle("is-active", s === e.target); });
       }
-      li.appendChild(body);
+    });
+  }, { rootMargin: "-45% 0px -45% 0px" });
+  xsteps.forEach(function (s) { io.observe(s); });
+  xsteps[0].classList.add("is-active");
+
+  M.reveal(".explode, .reveal, .reveal-zoom");
+  M.countUp("[data-to]");
+  M.terminal("[data-terminal]");
+  M.copyButtons();
+
+  /* Signature 3 + the live demo: the move travels the circuit, or stops at the rules. */
+  var demo = D.createDemo();
+  var lanes = $("[data-lanes]");
+  var status = $("[data-status]");
+  var nodes = $$("[data-node]");
+  var fill = $("[data-fill]");
+  var dot = $("[data-dot]");
+  var track = $(".track");
+  var refusal = $("[data-refusal]");
+  var selected = null;
+  var arrived = null;
+  $("[data-req-title]").textContent = D.REQUISITION.title;
+
+  function label(s) { return D.LABELS[s]; }
+
+  function render() {
+    lanes.textContent = "";
+    D.STAGES.forEach(function (stage) {
+      var li = document.createElement("li");
+      li.className = "lane";
+      var name = document.createElement("span");
+      name.className = "lane__name";
+      name.textContent = label(stage);
+      var body = document.createElement("div");
+      body.className = "lane__body";
+      demo.candidates().filter(function (c) { return c.stage === stage; }).forEach(function (c) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "card" + (arrived === c.id ? " is-arrived" : "");
+        b.dataset.card = c.id;
+        b.setAttribute("aria-pressed", String(selected === c.id));
+        b.textContent = c.name;
+        b.setAttribute("aria-label", c.name + ", " + label(c.stage) + (selected === c.id ? ", selected" : ""));
+        body.appendChild(b);
+      });
+      if (selected) {
+        var cur = demo.find(selected);
+        if (cur.stage !== stage) {
+          var t = document.createElement("button");
+          t.type = "button";
+          t.className = "target";
+          t.dataset.target = stage;
+          t.textContent = "Move here";
+          var sr = document.createElement("span");
+          sr.className = "sr-only";
+          sr.textContent = ": " + cur.name + " to " + label(stage);
+          t.appendChild(sr);
+          body.appendChild(t);
+        }
+      }
+      li.append(name, body);
       lanes.appendChild(li);
     });
-    step.textContent = sel ? "2 · Choose where " + sel.name + " goes. Refused moves are allowed to try." : "1 · Select a candidate";
-    if (focusKey) {
-      var f = lanes.querySelector(focusKey);
-      if (f) f.focus();
-    }
+    arrived = null;
   }
 
-  function setNodes(states) {
-    var nodes = path.querySelectorAll(".node");
-    path.classList.remove("is-running");
-    envelope.classList.remove("is-running");
-    refusal.classList.remove("is-running");
-    for (var i = 0; i < nodes.length; i += 1) {
-      nodes[i].classList.remove("is-lit", "is-fail", "is-dim");
-      if (states[i]) nodes[i].classList.add(states[i]);
-    }
-    void path.offsetWidth;
-    path.classList.add("is-running");
+  function resetCircuit() {
+    nodes.forEach(function (n) { n.classList.remove("is-lit", "is-fail", "is-dim"); });
+    fill.getAnimations().forEach(function (an) { an.cancel(); });
+    dot.getAnimations().forEach(function (an) { an.cancel(); });
+    fill.style.transform = "scaleY(0)";
+    dot.style.opacity = "0";
+    refusal.hidden = true;
   }
 
-  function attempt(to) {
-    var c = demo.find(selected);
+  // Runs the signal down the track to the centre of node `last`, lighting nodes as it passes them.
+  function travel(last, onNode) {
+    var top = track.getBoundingClientRect().top;
+    var h = track.offsetHeight;
+    var stops = nodes.map(function (n) {
+      var r = n.getBoundingClientRect();
+      return Math.min(h, Math.max(0, r.top + r.height / 2 - top));
+    });
+    var end = stops[last];
+    var ms = M.reduce.matches ? 0 : 420 * (last + 1);
+    fill.style.transform = "scaleY(" + end / h + ")";
+    stops.slice(0, last + 1).forEach(function (y, i) {
+      setTimeout(function () { onNode(i); }, end ? (ms * y) / end : 0);
+    });
+    if (!ms) return Promise.resolve();
+    fill.animate([{ transform: "scaleY(0)" }, { transform: "scaleY(" + end / h + ")" }], { duration: ms, easing: "linear" });
+    dot.style.opacity = "1";
+    return dot.animate([{ transform: "translateY(0)" }, { transform: "translateY(" + end + "px)" }], { duration: ms, easing: "linear", fill: "forwards" })
+      .finished.then(function () { dot.style.opacity = "0"; }, function () {});
+  }
+
+  function run(id, to) {
+    var c = demo.find(id);
     var from = c.stage;
-    var result = demo.move(selected, to);
-    if (result.ok) {
-      setNodes(["is-lit", "is-lit", "is-lit", "is-lit", "is-lit"]);
-      $("[data-version]").textContent = "v" + (result.entry.version - 1) + "→v" + result.entry.version;
-      refusal.hidden = true;
-      envelope.hidden = false;
-      $("[data-envelope-type]").textContent = result.entry.envelope.type;
-      $("[data-envelope-json]").textContent = JSON.stringify(result.entry.envelope, null, 2);
-      envelope.classList.add("is-running");
-      live.textContent = c.name + " moved from " + TF.LABELS[from] + " to " + TF.LABELS[to] + ". Version " + result.entry.version + ". Audit entry and outbox event written in one transaction.";
-      var id = selected;
-      selected = null;
-      render('[data-card="' + id + '"]');
-      step.textContent = "Accepted · " + c.name + " is now " + TF.LABELS[to] + ", v" + result.entry.version + ". Trace below.";
-    } else {
-      setNodes(["is-lit", "is-fail", "is-dim", "is-dim", "is-dim"]);
-      envelope.hidden = true;
+    var res = demo.move(id, to);
+    resetCircuit();
+    if (!res.ok) {
+      travel(1, function (i) {
+        if (i === 0) nodes[0].classList.add("is-lit");
+        else {
+          nodes[1].classList.add("is-fail");
+          nodes[2].classList.add("is-dim");
+          nodes[3].classList.add("is-dim");
+        }
+      });
       refusal.hidden = false;
       refusal.textContent = "";
-      refusal.appendChild(el("b", null, "422 Unprocessable · "));
-      refusal.appendChild(document.createTextNode(result.detail));
-      refusal.classList.add("is-running");
-      live.textContent = "Refused at the guard. " + result.detail + ".";
-      $("[data-version]").textContent = "v" + c.version;
-      render('[data-target="' + to + '"]');
-      step.textContent = "Refused at N2 · " + result.detail;
+      var b = document.createElement("b");
+      b.textContent = "Stopped at the rules";
+      refusal.append(b, document.createTextNode(res.detail));
+      status.className = "board__status is-fail";
+      status.textContent = c.name + " can't go from " + label(from) + " to " + label(to) + ".";
+      selected = null;
+      render();
+      return;
     }
+    travel(3, function (i) { nodes[i].classList.add("is-lit"); });
+    status.className = "board__status";
+    status.textContent = c.name + " moved to " + label(to) + ". Rules passed, history saved, everyone notified.";
+    selected = null;
+    arrived = id;
+    render();
+    var card = lanes.querySelector('[data-card="' + id + '"]');
+    if (card) card.focus();
   }
 
   lanes.addEventListener("click", function (e) {
-    var chip = e.target.closest(".chip");
-    if (chip) {
-      selected = selected === chip.dataset.card ? null : chip.dataset.card;
-      render('[data-card="' + chip.dataset.card + '"]');
-      if (selected) live.textContent = demo.find(selected).name + " selected. Choose a target stage.";
-      return;
-    }
-    var t = e.target.closest(".target");
-    if (t && selected) attempt(t.dataset.target);
+    var target = e.target.closest("[data-target]");
+    if (target && selected) { run(selected, target.dataset.target); return; }
+    var card = e.target.closest("[data-card]");
+    if (!card) return;
+    selected = selected === card.dataset.card ? null : card.dataset.card;
+    var c = selected && demo.find(selected);
+    status.className = "board__status";
+    status.textContent = c ? c.name + " selected. Choose a stage to move to." : "Pick a candidate to start.";
+    render();
+    var again = lanes.querySelector('[data-card="' + card.dataset.card + '"]');
+    if (again) again.focus();
   });
-
-  document.addEventListener("keydown", function (e) {
+  lanes.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && selected) {
       var id = selected;
       selected = null;
-      render('[data-card="' + id + '"]');
-      live.textContent = "Selection cleared.";
+      render();
+      lanes.querySelector('[data-card="' + id + '"]').focus();
     }
   });
-
   $("[data-reset]").addEventListener("click", function () {
     demo.reset();
     selected = null;
-    setNodes([]);
-    path.classList.remove("is-running");
-    $("[data-version]").textContent = "v—";
-    envelope.hidden = true;
-    refusal.hidden = true;
+    resetCircuit();
+    status.className = "board__status";
+    status.textContent = "Demo reset. Pick a candidate to start.";
     render();
-    live.textContent = "Demo reset to the sample data.";
   });
-
-  document.addEventListener("click", function (e) {
-    var a = e.target.closest("[data-focus-demo]");
-    if (!a) return;
-    e.preventDefault();
-    var target = document.getElementById("demo");
-    var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    target.scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
-    target.focus({ preventScroll: true });
-  });
-
-  var toggle = $("[data-theme-toggle]");
-  function syncToggle() {
-    var dark = root.dataset.theme !== "light";
-    toggle.textContent = dark ? "Light" : "Dark";
-    toggle.setAttribute("aria-pressed", String(dark));
-    toggle.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
-  }
-  toggle.addEventListener("click", function () {
-    root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
-    syncToggle();
-  });
-  var params = new URLSearchParams(location.search);
-  var requested = params.get("theme");
-  if (requested === "light" || requested === "dark") root.dataset.theme = requested;
-  syncToggle();
 
   render();
 })();

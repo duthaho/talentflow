@@ -7,14 +7,14 @@ const path = require("path");
 const { chromium } = require("playwright");
 
 const ROOT = path.resolve(process.argv[2] || __dirname);
-const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2" };
 
 const flows = {
   "case-file": [
-    ["menu open", (p) => p.click("tr:nth-child(1) .move")],
+    ["menu open", (p) => p.click(".row:nth-child(1) .move")],
     ["after accepted move", (p) => p.click('[role="menuitem"][data-to="screening"]')],
     ["after refused move", async (p) => {
-      await p.click("tr:nth-child(2) .move");
+      await p.click(".row:nth-child(2) .move");
       await p.click('[role="menuitem"][data-to="hired"]');
     }],
   ],
@@ -32,8 +32,15 @@ const flows = {
 
 function serve() {
   const server = http.createServer((req, res) => {
-    const file = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));
-    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    let file;
+    try {
+      file = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));
+    } catch {
+      res.writeHead(400).end();
+      return;
+    }
+    const rel = path.relative(ROOT, file);
+    if (rel.startsWith("..") || path.isAbsolute(rel) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       res.writeHead(404).end();
       return;
     }
