@@ -164,7 +164,8 @@
     syncToggle();
   });
   var params = new URLSearchParams(location.search);
-  if (params.get("theme")) root.dataset.theme = params.get("theme");
+  var requested = params.get("theme");
+  if (requested === "light" || requested === "dark") root.dataset.theme = requested;
   syncToggle();
 
   render();

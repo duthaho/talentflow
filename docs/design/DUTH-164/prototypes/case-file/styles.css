@@ -186,7 +186,8 @@ a { color: inherit; }
 .tab__count { margin-left: .4rem; color: var(--stamp); }
 .tab--terminal { font-style: normal; }
 
-.file__grid { display: grid; gap: 2rem; grid-template-columns: 1fr; margin-top: 1.25rem; }
+.file__grid { display: grid; gap: 2rem; grid-template-columns: minmax(0, 1fr); margin-top: 1.25rem; }
+.file__grid > * { min-width: 0; }
 @media (min-width: 960px) {
   .file__grid { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 2.5rem; }
 }
@@ -246,6 +247,15 @@ tr.is-hidden { display: none; }
   0% { transform: translate(-50%, -50%) rotate(-14deg) scale(1.9); opacity: 0; }
   60% { transform: translate(-50%, -50%) rotate(-6deg) scale(.94); opacity: 1; }
   100% { transform: translate(-50%, -50%) rotate(-7deg) scale(1); opacity: .9; }
+}
+@media (max-width: 559px) {
+  .stamp { position: static; display: table; margin-top: .4rem; transform: rotate(-4deg); }
+  .stamp.is-pressing { animation-name: press-inline; }
+}
+@keyframes press-inline {
+  0% { transform: rotate(-10deg) scale(1.6); opacity: 0; }
+  60% { transform: rotate(-3deg) scale(.95); opacity: 1; }
+  100% { transform: rotate(-4deg) scale(1); opacity: .9; }
 }
 
 /* Log */

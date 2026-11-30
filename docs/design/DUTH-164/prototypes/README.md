@@ -10,6 +10,8 @@ python3 -m http.server 8801 --bind 127.0.0.1 --directory docs/design/DUTH-164/pr
 # http://127.0.0.1:8801/signal-path/index.html
 # add ?theme=light or ?theme=dark to force a theme
 node docs/design/DUTH-164/prototypes/contrast.mjs   # WCAG contrast of every token pair, exits 1 on failure
+NODE_PATH=<node_modules with playwright> node docs/design/DUTH-164/prototypes/check-layout.cjs
+# no horizontal scroll at 390 px (light + dark, before and after moves) and ?theme= limited to light|dark
 ```
 
 No build step and no dependencies. Serve over HTTP so the CSP `'self'` source and font loading behave as on a real origin.
@@ -59,3 +61,4 @@ No build step and no dependencies. Serve over HTTP so the CSP `'self'` source an
 - Reduced motion: 0 running animations on load and after a move, for both concepts.
 - axe-core (WCAG 2.0/2.1/2.2 A + AA rules) at both widths and themes, after an interaction: 0 violations.
 - `node contrast.mjs`: all 46 pairs pass.
+- `check-layout.cjs`: `scrollWidth <= clientWidth` at 390 px for both concepts and both themes, on load, with the menu open, after an accepted move and after a refused move. The script fails on the first head of this PR (`7313523`): 477 px for Case File and 498 px for Signal Path.

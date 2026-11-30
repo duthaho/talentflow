@@ -138,7 +138,8 @@ a { color: inherit; }
 .sample { margin: 0; font-family: var(--mono); font-size: .75rem; color: var(--muted); display: inline-flex; align-items: center; gap: .5rem; }
 .sample__dot { width: .5rem; height: .5rem; background: var(--signal); display: inline-block; }
 
-.demo__grid { display: grid; gap: 1.5rem; }
+.demo__grid { display: grid; gap: 1.5rem; grid-template-columns: minmax(0, 1fr); }
+.demo__grid > * { min-width: 0; }
 @media (min-width: 960px) {
   .demo__grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 0; border: 1px solid var(--line-2); background: var(--panel); }
   .board { border-right: 1px solid var(--line-2); }
