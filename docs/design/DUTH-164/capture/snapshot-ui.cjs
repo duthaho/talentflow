@@ -55,7 +55,8 @@ async function waitFor(url, ms) {
           const rules = [];
           for (const sheet of document.styleSheets) {
             try {
-              for (const rule of sheet.cssRules) rules.push(rule.cssText);
+              // Next dev overlay fonts point at a dev-only route; the snapshots never use them.
+              for (const rule of sheet.cssRules) if (!rule.cssText.includes("/__nextjs_font/")) rules.push(rule.cssText);
             } catch {}
           }
           const doc = document.documentElement.cloneNode(true);
