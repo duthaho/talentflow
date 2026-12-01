@@ -336,6 +336,28 @@ The per-AC test plan is in Diễm-QA's comment on the issue (thread `01a22a1b`).
 - **Python:** `tests/unit/test_landing_demo_rules.py`. The existing `ruff`, pytest (coverage ≥ 85 %) and `web/` gates stay green.
 - **Manual (recorded in `qa`):** keyboard-only, VoiceOver or NVDA, 200 % zoom, 320 px reflow, light and dark themes, and a post-deploy smoke test on the live URL. AC17 is not signed off without a real screen-reader pass.
 
+### Plan approval decisions (addendum, 2026-12-01)
+
+Recorded during DUTH-167 and DUTH-168. They amend the plan above; the rest of AC3–AC27 stands.
+
+- **Repository protection: option (a′),** chosen by duthaho instead of (a). A ruleset on `main` requires a pull request
+  with **0** approvals (every PR is opened by the `duthaho` account), blocks force pushes and deletion, and has no bypass
+  and no required status checks. The environment `production` (branch `main` only, no admin bypass) has duthaho as
+  required reviewer with "Prevent self-review" off, so every deployment needs duthaho's approval. `.github/CODEOWNERS` still
+  ships (AC23) but is not enforced by the ruleset.
+- **R2 accepted** by duthaho: the custom token's `Workers Scripts: Edit` covers every Worker in the account. Conditions:
+  `main`-only environment, an approval per deployment, a 90-day expiry (current token expires 2027-03-01).
+- **Zone `duthaho.dev` unchanged.** duthaho chose not to add the Configuration Rule, Redirect Rule or zone changes from
+  Rollout step 5. **AC23a is replaced by C1–C4**, with C5–C6 alongside, checked at `security_review`:
+  - C1: no `mailto:` or address-like string in any exported HTML page, including `404.html` (build-blocking test);
+  - C2: `Cache-Control: public, max-age=0, must-revalidate, no-transform` on HTML and the 404 response (AC20b);
+  - C3: no absolute `http://` URL in `href`/`src` of the built HTML (hygiene test);
+  - C4: the post-deploy smoke check compares the `sha256` of `/` and of a 404 response with `out/`, finds no `/cdn-cgi/`
+    or `cloudflareinsights` in the body and no `Speculation-Rules` header, and reports any difference as a visible
+    warning, without gating;
+  - C5: `workers_dev: false` and `preview_urls: false`;
+  - C6: `apps/landing/README.md` records the zone deviation, R2, the token rotation and the ruleset/environment setup.
+
 ### Sub-issues
 
 | Stage | Issue | Handler | Goal | Acceptance criteria | Depends on |
