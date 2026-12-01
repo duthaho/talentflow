@@ -26,6 +26,14 @@ test("AC10: an allowed move bumps the version, writes audit and shows the envelo
   await expect(page.getByRole("status").filter({ hasText: "moved to Screening" })).toHaveCount(1);
 });
 
+test("AC17: step text is at full contrast while the ticks animate", async ({ page }) => {
+  await moveByPointer(page, "Sam Kowalski", "Screening");
+  const faded = await page.locator(".outcome__steps li, .outcome__steps li > span:not(.tick)").evaluateAll((els) =>
+    els.filter((el) => getComputedStyle(el).opacity !== "1" || el.getAnimations().length > 0).map((el) => el.className || el.textContent),
+  );
+  expect(faded).toEqual([]);
+});
+
 const REFUSALS: [string, string, string][] = [
   ["Sam Kowalski", "Hired", "Invalid candidate stage transition: applied -> hired"],
   ["Noor Haddad", "Withdrawn", "Invalid candidate stage transition: hired -> withdrawn"],

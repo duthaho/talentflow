@@ -217,10 +217,12 @@ img { max-width: 100%; height: auto; }
 .outcome__verdict--ok { border-color: var(--ok); }
 .outcome__verdict--ok b { color: var(--ok); }
 .outcome__steps { list-style: none; margin: 0 0 1rem; padding: 0; }
-.outcome__steps li { display: grid; grid-template-columns: 2rem 1fr; gap: .6rem; padding: .6rem 0; border-top: 1px dashed var(--rule); animation: step-in 320ms ease-out both; }
-.outcome__steps li:nth-child(2) { animation-delay: 320ms; }
-.outcome__steps li:nth-child(3) { animation-delay: 640ms; }
-@keyframes step-in { from { opacity: .35; } }
+.outcome__steps li { display: grid; grid-template-columns: 2rem 1fr; gap: .6rem; padding: .6rem 0; border-top: 1px dashed var(--rule); }
+/* Only the decorative tick animates; the step text stays at full contrast from the first frame (WCAG 1.4.3). */
+.outcome__steps .tick { animation: tick-in 320ms cubic-bezier(.3, 1.6, .5, 1) both; }
+.outcome__steps li:nth-child(2) .tick { animation-delay: 320ms; }
+.outcome__steps li:nth-child(3) .tick { animation-delay: 640ms; }
+@keyframes tick-in { from { transform: scale(.4); border-color: var(--rule); } }
 .tick { width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 2px solid var(--ok); position: relative; }
 .tick::after { content: ""; position: absolute; left: .42rem; top: .2rem; width: .4rem; height: .75rem; border: solid var(--ok); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 .server { margin: 0 0 1rem; display: grid; gap: .75rem; }
