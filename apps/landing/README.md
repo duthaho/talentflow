@@ -49,7 +49,10 @@ npm run preview             # wrangler dev on http://127.0.0.1:8788, production 
 | `npm run test:e2e` | Playwright on `wrangler dev`: effective headers per path incl. 404 (AC20b), 404 page (AC6), first screen at 390 px (AC4), metadata (AC5), demo moves and refusals (AC10–AC11a), keyboard (AC12), reset, privacy and CSP violations (AC13/AC19/AC20a), reduced motion and pause (AC18), axe at 390/1440 light/dark (AC17). Firefox and WebKit run the `@smoke` subset |
 | `npm run lhci` | Lighthouse CI, mobile, 3 runs, median: every category ≥ 0.95, LCP < 2.5 s, CLS < 0.1, TBT < 200 ms (SEO is not asserted on the 404, which Next marks `noindex`) |
 
-The Python side of the drift guard runs with the main suite:
+The Python side of the drift guard runs with the main suite. `source_digest` hashes the raw bytes of five files
+(`transition_candidate.py`, `candidate_case.py`, `start_date.py`, `candidate_state_machine.py` and
+`docs/events/asyncapi.yaml`), so **any** edit to them, even a comment or whitespace, needs `make landing-rules` and a
+commit of the regenerated JSON, or `tests/unit/test_landing_demo_rules.py` fails:
 
 ```sh
 make landing-rules                                   # regenerate src/demo/rules*.json after a backend rule change
