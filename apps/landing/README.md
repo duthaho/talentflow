@@ -45,7 +45,7 @@ npm run preview             # wrangler dev on http://127.0.0.1:8788, production 
 | `npm test` | Vitest: demo engine vs all 162 golden outcomes, copy (AC7/AC8), CSP hashing, capture guard, ESLint bans |
 | `npm run test:build-gate` | AC3: `npm run build` runs ESLint first and exits non-zero on a probe that breaks an AC27 rule |
 | `npm run build && npm run test:build` | Hygiene of `out/`: no addresses or `mailto:` (C1), no `http://` links (C3), CSP first and every inline script hashed, no inline styles or handlers (AC20/AC20a), no maps, env files, secrets or stray `localhost` (AC24), author info (AC26) |
-| `node scripts/js-budget.mjs` | Initial JavaScript before the demo (AC16; see open decision below) |
+| `node scripts/js-budget.mjs` | Initial JavaScript before the demo ≤160 KiB gzip (AC16; approved decision below) |
 | `npm run check:links` | AC9 offline: `PINNED_COMMIT` is an ancestor of `origin/main` and every linked path exists in it |
 | `npm run test:e2e` | Playwright on `wrangler dev`: effective headers per path incl. 404 (AC20b), 404 page (AC6), first screen at 390 px (AC4), metadata (AC5), demo moves and refusals (AC10–AC11a), keyboard (AC12), reset, privacy and CSP violations (AC13/AC19/AC20a), reduced motion and pause (AC18), axe at 390/1440 light/dark (AC17). Firefox and WebKit run the `@smoke` subset |
 | `npm run lhci` | Lighthouse CI, mobile, 3 runs, median: every category ≥ 0.95, LCP < 2.5 s, CLS < 0.1, TBT < 200 ms (SEO is not asserted on the 404, which Next marks `noindex`) |
@@ -157,11 +157,16 @@ summary; it never fails the job.
 or re-run the deploy job of an earlier successful run within the 30-day artifact retention. To take the site down, detach
 the custom domain or delete the Worker; Cloudflare removes the DNS record it created.
 
-## Open decisions
+## Acceptance decisions (2026-12-01)
 
-- **JavaScript budget (AC16).** The spec asks for ≤ 100 KB gzip of initial JavaScript. Next 16 with React 19 needs about
-  140 KB on its own (the 404 page, which has almost no app code, measures 142 KB; the home page 150 KB). The gate in
-  `scripts/js-budget.mjs` is set at 160 KB so it still fails on growth. Meeting 100 KB would mean dropping React on this
-  page, which conflicts with the "same Next major as `web/`" constraint. Needs a decision from duthaho.
-- **The repository is private today.** "View the source", the pattern links and the quick start point at GitHub and
-  return 404 for visitors until the repository is public. The smoke check reports each link.
+duthaho resolved the four pending QA items on DUTH-168; the spec's Plan approval decisions records the source comment.
+
+- **JavaScript budget (AC16):** approved at **160 KiB gzip (163,840 bytes)**, replacing 100 KB. The existing
+  `scripts/js-budget.mjs` gate matches this budget; the tested home/404 measure 149.2/142.1 KiB.
+- **404 SEO (AC15):** approved exception for the correctly `noindex` 404 page. Performance, Accessibility and Best
+  Practices remain gated on both pages; SEO remains gated on the home page.
+- **Manual accessibility (AC17):** duthaho accepted the missing VoiceOver/NVDA and real 200% browser-zoom passes for
+  this delivery. These checks were **not performed**. Existing keyboard, sampled 320 px reflow and axe results do not
+  replace a real screen-reader pass or establish that the waived checks pass.
+- **Source access:** the repository is now public; source, pinned pattern and quick-start links can be visited without
+  signing in. The post-deploy smoke check still reports each link.
