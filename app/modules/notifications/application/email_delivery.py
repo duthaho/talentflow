@@ -1,11 +1,11 @@
 from typing import Protocol
 
-from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from app.modules.candidates.persistence import CandidateCase
 from app.modules.notifications.persistence import NotificationDelivery
-from app.modules.organization.persistence import Membership, User
+from app.modules.onboarding.recipients import recipients_for
+from app.modules.organization.persistence import User
 
 
 class EmailAdapter(Protocol):
@@ -22,16 +22,9 @@ class EmailDeliverySender:
     def __call__(self, delivery: NotificationDelivery) -> None:
         with self.sessions() as session:
             recipient = session.get(User, delivery.recipient_id)
-            if (
-                delivery.kind == "onboarding_ready"
-                and session.scalar(
-                    select(Membership.id).where(
-                        Membership.tenant_id == delivery.tenant_id,
-                        Membership.user_id == delivery.recipient_id,
-                    )
-                )
-                is None
-            ):
+            if delivery.kind == "onboarding_ready" and delivery.recipient_id not in recipients_for(
+                session
+            ).resolve(delivery.tenant_id, delivery.payload_json["candidate_case_id"]):
                 return
             if recipient is None or not recipient.email:
                 raise ValueError("Notification recipient has no email address")

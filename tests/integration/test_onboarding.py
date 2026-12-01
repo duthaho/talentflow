@@ -9,6 +9,7 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import sessionmaker
 
 import app.shared.models  # noqa: F401
+from app.modules.audit.persistence import AuditEvent
 from app.modules.candidates.persistence import CandidateCase
 from app.modules.onboarding.application.run_due import DueStepRunner
 from app.modules.onboarding.infrastructure.models import Saga, Step, Task
@@ -57,6 +58,17 @@ def process():
                 stage="hired",
                 created_by="hire",
                 version=1,
+            )
+        )
+        s.add(
+            AuditEvent(
+                tenant_id=tenant,
+                actor_id="hire",
+                action="candidate_case.stage_transitioned",
+                aggregate_type="candidate_case",
+                aggregate_id=case,
+                correlation_id=str(uuid4()),
+                metadata_json={"from_stage": "offer_approved", "to_stage": "hired", "version": 1},
             )
         )
     now = [datetime(2026, 11, 28, tzinfo=UTC)]
@@ -340,6 +352,98 @@ def test_notify_no_recipients_and_anonymized_read(process):
     assert advance(process) == "completed_with_warnings"
     with process[0]() as s:
         assert s.scalar(select(Saga.warning)) == "no_recipients"
+
+
+def test_missing_hire_audit_uses_only_requisition_creator(process):
+    from sqlalchemy import delete
+
+    from app.modules.notifications.persistence import NotificationDelivery
+
+    sessions, repo, _, _, now, event = process
+    with sessions.begin() as s:
+        s.execute(delete(Step))
+        s.execute(delete(Saga))
+        s.execute(delete(AuditEvent))
+        s.add(User(id="forged", email="forged@example.test"))
+        s.flush()
+        s.add(Membership(tenant_id=event["tenantid"], user_id="forged", role="recruiter"))
+        s.flush()
+        assert repo.start(s, {**event, "actorid": "forged"}, now[0], True) == "started"
+    assert advance(process) == "completed"
+    with sessions() as s:
+        assert s.scalar(select(Saga.hired_by)) is None
+        assert list(s.scalars(select(NotificationDelivery.recipient_id))) == ["hire"]
+
+
+@pytest.mark.parametrize("keep_creator", [False, True])
+def test_hire_actor_loses_transition_permission_before_notify(process, keep_creator):
+    from app.modules.notifications.persistence import NotificationDelivery
+
+    sessions, _, runner, _, _, event = process
+    # Revoke after the saga starts, immediately before its notify step.
+    for _ in range(3):
+        assert runner.run_one()
+    with sessions.begin() as s:
+        s.scalar(select(Membership).where(Membership.user_id == "hire")).role = "auditor"
+        req = s.scalar(select(Requisition))
+        if keep_creator:
+            s.add(User(id="creator", email="creator@example.test"))
+            s.flush()
+            s.add(Membership(tenant_id=event["tenantid"], user_id="creator", role="hiring_manager"))
+            req.created_by = "creator"
+        else:
+            # The creator is not a tenant member; the only possible recipient
+            # was the hire actor, whose permission has now been revoked.
+            s.add(User(id="former", email="former@example.test"))
+            s.flush()
+            req.created_by = "former"
+    assert advance(process) == ("completed" if keep_creator else "completed_with_warnings")
+    with sessions() as s:
+        assert set(s.scalars(select(NotificationDelivery.recipient_id))) == (
+            {"creator"} if keep_creator else set()
+        )
+        assert s.scalar(select(Saga.warning)) == (None if keep_creator else "no_recipients")
+
+
+@pytest.mark.parametrize("revocation", ["role", "membership", "legacy_forged_recipient"])
+def test_hire_actor_loses_permission_while_email_is_pending(process, revocation):
+    from app.modules.notifications.application.email_delivery import EmailDeliverySender
+    from app.modules.notifications.persistence import NotificationDelivery
+
+    sessions, _, _, _, _, event = process
+    with sessions.begin() as s:
+        s.add(User(id="creator", email="creator@example.test"))
+        s.flush()
+        s.add(Membership(tenant_id=event["tenantid"], user_id="creator", role="hiring_manager"))
+        s.scalar(select(Requisition)).created_by = "creator"
+    assert advance(process) == "completed"
+    with sessions.begin() as s:
+        deliveries = list(s.scalars(select(NotificationDelivery)))
+        assert {d.recipient_id for d in deliveries} == {"hire", "creator"}
+        membership = s.scalar(select(Membership).where(Membership.user_id == "hire"))
+        if revocation == "role":
+            membership.role = "auditor"
+        elif revocation == "membership":
+            s.delete(membership)
+        else:
+            # A pre-fix saga and queued email may already trust the forged actor.
+            s.add(User(id="forged", email="forged@example.test"))
+            s.flush()
+            s.add(Membership(tenant_id=event["tenantid"], user_id="forged", role="recruiter"))
+            s.scalar(select(Saga)).hired_by = "forged"
+            next(d for d in deliveries if d.recipient_id == "hire").recipient_id = "forged"
+
+    class Recorder:
+        messages = []
+
+        def send(self, **message):
+            self.messages.append(message)
+
+    adapter = Recorder()
+    sender = EmailDeliverySender(sessions, adapter)
+    for delivery in deliveries:
+        sender(delivery)
+    assert [message["recipient"] for message in adapter.messages] == ["creator@example.test"]
 
 
 def test_consumer_flag_off_tombstone_and_untrusted_hire(process):
