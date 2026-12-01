@@ -95,15 +95,21 @@ A required dependency is temporarily unavailable.
 
 ## length-required
 
-`411` on public careers application uploads without an explicit `Content-Length`,
+`411` on public careers application and staff attachment uploads without an explicit `Content-Length`,
 with invalid length, or with any `Transfer-Encoding`. This check runs before
-multipart parsing. The same-origin web handler supplies the actual buffered length.
+multipart parsing. Staff authentication and attachment authorization run before
+framing checks or any body read. The web proxies send the actual buffered length.
 
 ## payload-too-large
 
-`413` when a public application body exceeds `ATTACHMENT_MAX_BYTES + 65536`,
-including when the streamed bytes exceed a misleading declared length. Choose a
-smaller CV. File validation within the body cap still uses `422`.
+`413` when a public application or staff attachment body exceeds
+`ATTACHMENT_MAX_BYTES + 65536`, including when the streamed bytes exceed a
+misleading declared length. The 65536-byte allowance covers multipart metadata;
+parsing starts only after the actual body fits within the cap. Staff attachments
+also return `413` when the file exceeds `ATTACHMENT_MAX_BYTES` within that body
+allowance. Choose a smaller file. Public CV size validation within the body cap
+still uses `422`; other invalid file content and malformed forms use `422` on
+both routes.
 
 Public careers requests also return `503` (`service-unavailable`) when Redis,
 ClamAV, or the API upstream is unavailable. No application is persisted when

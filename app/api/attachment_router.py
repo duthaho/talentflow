@@ -1,9 +1,13 @@
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse, RedirectResponse, Response
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.schemas import AttachmentPolicyResponse, AttachmentResponse
+from app.api.upload_framing import read_upload_body, require_upload_length
 from app.modules.attachments.application.attachment_service import (
     ALLOWED_CONTENT_TYPES,
     AttachmentNotFoundError,
@@ -66,27 +70,71 @@ def _service(request: Request, session: SessionDep) -> AttachmentService:
     response_model=AttachmentResponse,
     status_code=status.HTTP_201_CREATED,
     description="Idempotency-Key is ignored for multipart uploads.",
+    responses={
+        411: {
+            "description": "An explicit valid Content-Length without Transfer-Encoding is required"
+        },
+        413: {"description": "Attachment file or multipart body exceeds the upload limit"},
+    },
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["file", "document_type"],
+                        "properties": {
+                            "file": {"type": "string", "format": "binary"},
+                            "document_type": {"type": "string"},
+                        },
+                    }
+                }
+            },
+        }
+    },
 )
-def upload_attachment(
+async def upload_attachment(
     candidate_case_id: str,
     request: Request,
-    file: UploadFile = File(),
-    document_type: str = Form(),
     service: AttachmentService = Depends(_service),
     actor: ActorContext = Depends(require("candidate:attachment")),
 ) -> AttachmentResponse:
+    max_bytes = request.app.state.runtime_settings.attachment_max_bytes
+    cap = require_upload_length(request, max_bytes)
+    await read_upload_body(request, cap)
     try:
-        attachment = service.upload(
+        async with request.form(max_files=1, max_fields=1, max_part_size=65536) as form:
+            file = form.get("file")
+            document_type = form.get("document_type")
+            if (
+                any(len(form.getlist(key)) > 1 for key in form)
+                or not isinstance(file, UploadFile)
+                or not isinstance(document_type, str)
+            ):
+                raise HTTPException(422, "A file and document_type are required")
+            content = await file.read(max_bytes + 1)
+            if len(content) > max_bytes:
+                raise HTTPException(413, "Attachment is too large")
+            filename = file.filename or ""
+            content_type = file.content_type or ""
+    except StarletteHTTPException as error:
+        if error.status_code == 400:
+            raise HTTPException(422, "Invalid attachment form") from error
+        raise
+    try:
+        attachment = await run_in_threadpool(
+            service.upload,
             UploadAttachmentCommand(
                 tenant_id=actor.tenant_id,
                 candidate_case_id=candidate_case_id,
                 document_type=document_type,
-                filename=file.filename or "",
-                content_type=file.content_type or "",
-                content=file.file.read(),
+                filename=filename,
+                content_type=content_type,
+                content=content,
                 actor_id=actor.actor_id,
                 correlation_id=request.headers.get("X-Correlation-Id") or str(uuid4()),
-            )
+            ),
         )
     except CandidateNotFoundError as error:
         raise HTTPException(

@@ -371,25 +371,6 @@
         "title": "AuditEventResponse",
         "type": "object"
       },
-      "Body_upload_attachment_v1_candidate_cases__candidate_case_id__attachments_post": {
-        "properties": {
-          "document_type": {
-            "title": "Document Type",
-            "type": "string"
-          },
-          "file": {
-            "contentMediaType": "application/octet-stream",
-            "title": "File",
-            "type": "string"
-          }
-        },
-        "required": [
-          "file",
-          "document_type"
-        ],
-        "title": "Body_upload_attachment_v1_candidate_cases__candidate_case_id__attachments_post",
-        "type": "object"
-      },
       "CalendarSubscriptionResponse": {
         "properties": {
           "expires_at": {
@@ -4066,7 +4047,20 @@
           "content": {
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/Body_upload_attachment_v1_candidate_cases__candidate_case_id__attachments_post"
+                "properties": {
+                  "document_type": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file",
+                  "document_type"
+                ],
+                "type": "object"
               }
             }
           },
@@ -4082,6 +4076,12 @@
               }
             },
             "description": "Successful Response"
+          },
+          "411": {
+            "description": "An explicit valid Content-Length without Transfer-Encoding is required"
+          },
+          "413": {
+            "description": "Attachment file or multipart body exceeds the upload limit"
           },
           "422": {
             "content": {

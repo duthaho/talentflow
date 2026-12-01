@@ -7,6 +7,16 @@ quota, file validation and synchronous scan, dedupe, then transactional creation
 No FastAPI File/Form parameters may be added to this route: those would parse
 before the framing and quota checks. Both the API and Next count actual bytes.
 
+DUTH-142 shares the API framing checks and bounded body cache in
+`app/api/upload_framing.py` with staff attachment uploads, keeping the existing
+FastAPI version. Staff uploads likewise declare no File/Form parameters: auth
+and attachment permission resolve before reading the request, then explicit
+length validation and actual-byte counting precede multipart parsing. Parsing
+allows one file and one document-type field; the file read is capped at
+`ATTACHMENT_MAX_BYTES + 1`. Blocking scan/storage/database work stays in the
+threadpool. The staff BFF buffers before forwarding, and Node fetch supplies the
+resulting Content-Length; limiting that web-tier buffer is a separate follow-up.
+
 AttachmentService separates inspection from attachment persistence. Candidates
 use a CvIntake port on the same database session. The unique tenant/email insert
 flushes before storage; a lost PostgreSQL race rolls back and audits reapplication.
