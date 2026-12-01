@@ -300,6 +300,7 @@ The local realm's `tenant_id` mapper is hardcoded only for its single demo tenan
 
 - `ruff format --check`, `ruff check`, `python -m pytest` with coverage ≥ 85%, architecture tests.
 - CI (`.github/workflows/ci.yml`): migrations on PostgreSQL, tests, image build, API readiness, worker smoke command. Security (`.github/workflows/security.yml`): CodeQL, Trivy dependency and image scan.
+- CodeQL grants `actions: read` only on its job: SARIF upload reads workflow-run metadata in this private repository ([GitHub API permission](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run)). The job repeats `contents: read` and `security-events: write` because a job permission map replaces the workflow map. Workflow defaults and Trivy job permissions stay unchanged; `tests/unit/test_security_workflow.py` guards this boundary.
 - Last local run (2026-11-24, `uv run python -m pytest`): **63 passed, 87.94% coverage**.
 
 ## 12. Service extraction criteria

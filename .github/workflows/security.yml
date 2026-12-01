@@ -14,6 +14,11 @@ permissions:
 jobs:
   codeql:
     runs-on: ubuntu-24.04
+    permissions:
+      # SARIF upload reads workflow-run metadata in this private repository.
+      actions: read
+      contents: read
+      security-events: write
     steps:
       - uses: actions/checkout@v4
       - uses: github/codeql-action/init@v3
