@@ -75,12 +75,14 @@ describe("build output hygiene", () => {
       /\bxox[baprs]-[A-Za-z0-9-]{10,}/,
       /\bsk_(live|test)_[A-Za-z0-9]{16,}/,
       /CLOUDFLARE_(API_TOKEN|ACCOUNT_ID)/,
-      /\b1bad818e870f7dcdca4891537d535918\b/,
     ];
+    // The account ID is compared only when the environment provides it; its value never lives in the repo.
+    const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
     for (const f of textual) {
       const text = readFileSync(f, "utf8");
       for (const name of text.match(/NEXT_PUBLIC_[A-Z0-9_]+/g) ?? []) expect(allowed, rel(f)).toContain(name);
       for (const pattern of secrets) expect(text, `${rel(f)} matches ${pattern}`).not.toMatch(pattern);
+      if (accountId) expect(text.includes(accountId), `${rel(f)} contains the Cloudflare account ID`).toBe(false);
     }
   });
 
