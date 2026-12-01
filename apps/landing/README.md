@@ -43,6 +43,7 @@ npm run preview             # wrangler dev on http://127.0.0.1:8788, production 
 | `npm run lint` | ESLint, including AC27 bans (storage, network, eval, `dangerouslySetInnerHTML`, inline `style`) |
 | `npm run typecheck` | TypeScript strict |
 | `npm test` | Vitest: demo engine vs all 162 golden outcomes, copy (AC7/AC8), CSP hashing, capture guard, ESLint bans |
+| `npm run test:build-gate` | AC3: `npm run build` runs ESLint first and exits non-zero on a probe that breaks an AC27 rule |
 | `npm run build && npm run test:build` | Hygiene of `out/`: no addresses or `mailto:` (C1), no `http://` links (C3), CSP first and every inline script hashed, no inline styles or handlers (AC20/AC20a), no maps, env files, secrets or stray `localhost` (AC24), author info (AC26) |
 | `node scripts/js-budget.mjs` | Initial JavaScript before the demo (AC16; see open decision below) |
 | `npm run check:links` | AC9 offline: `PINNED_COMMIT` is an ancestor of `origin/main` and every linked path exists in it |

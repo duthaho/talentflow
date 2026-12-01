@@ -4,11 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build && node scripts/postbuild.mjs",
+    "build": "eslint && next build && node scripts/postbuild.mjs",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:build": "vitest run --config vitest.build.config.ts",
+    "test:build-gate": "node scripts/build-lint-gate.mjs",
     "test:e2e": "playwright test",
     "check:links": "node scripts/check-links.mjs",
     "preview": "wrangler dev --ip 127.0.0.1 --port 8788 --log-level info",

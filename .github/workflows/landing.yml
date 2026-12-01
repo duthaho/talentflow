@@ -48,6 +48,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - name: Build fails on an ESLint error (AC3)
+        run: npm run test:build-gate
       - name: Build, hash CSP and write _headers
         run: npm run build
       - name: Build output hygiene (C1, C3, AC20, AC24, AC26)
