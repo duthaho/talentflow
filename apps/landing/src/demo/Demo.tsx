@@ -72,6 +72,11 @@ export function Demo() {
     focusAfterMove(candidate, next.state);
   };
 
+  const showAll = () => {
+    setFilter("all");
+    requestAnimationFrame(() => tabsRef.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus());
+  };
+
   const reset = () => {
     setState(initialState());
     setFilter("all");
@@ -153,7 +158,7 @@ export function Demo() {
           {visible.length === 0 && filter !== "all" && (
             <div className="register__empty" tabIndex={-1}>
               <p id={`${ids}-empty`}>{format(m.demo.emptyStage, { stage: label(filter) })}</p>
-              <button type="button" className="btn btn--ghost btn--small" ref={showAllRef} aria-describedby={`${ids}-empty`} onClick={() => setFilter("all")}>
+              <button type="button" className="btn btn--ghost btn--small" ref={showAllRef} aria-describedby={`${ids}-empty`} onClick={showAll}>
                 {m.demo.showAll}
               </button>
             </div>
