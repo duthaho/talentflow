@@ -1,0 +1,5 @@
+# AC23: changes that can reach the Cloudflare deploy token need duthaho's review.
+/.github/workflows/ @duthaho
+/apps/landing/wrangler.jsonc @duthaho
+/apps/landing/package.json @duthaho
+/apps/landing/package-lock.json @duthaho

@@ -1,0 +1,16 @@
+// Assets-only Worker: no `main`, so nothing runs per request. Headers come from out/_headers.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "talentflow-landing",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./out",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash"
+  },
+  "routes": [{ "pattern": "talentflow.duthaho.dev", "custom_domain": true }],
+  // C5 / AC23: no *.workers.dev origin and no version preview URLs that would skip the custom domain.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false }
+}
