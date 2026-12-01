@@ -1,0 +1,48 @@
+{
+  "name": "talentflow-landing",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build && node scripts/postbuild.mjs",
+    "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:build": "vitest run --config vitest.build.config.ts",
+    "test:e2e": "playwright test",
+    "check:links": "node scripts/check-links.mjs",
+    "preview": "wrangler dev --ip 127.0.0.1 --port 8788 --log-level info",
+    "deploy": "wrangler deploy",
+    "smoke": "node scripts/smoke.mjs",
+    "lhci": "lhci autorun",
+    "capture": "node scripts/capture-screens.mjs"
+  },
+  "dependencies": {
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@lhci/cli": "0.16.1",
+    "@playwright/test": "1.65.1",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.13",
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.4.6",
+    "jsdom": "31.0.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "wrangler": "4.169.1"
+  },
+  "engines": {
+    "node": ">=22.12"
+  }
+}
