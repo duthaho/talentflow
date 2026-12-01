@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, expect, it, vi } from "vitest";
 
 import { createBffProxy } from "./bff-proxy";
@@ -7,6 +9,42 @@ function proxy(token: string | undefined, fetchImpl = vi.fn(async () => new Resp
 }
 
 describe("BFF proxy", () => {
+  it("sends the actual buffered multipart Content-Length to the staff API", async () => {
+    let receivedLength: string | undefined;
+    let receivedEncoding: string | undefined;
+    let receivedBytes = 0;
+    const server = createServer(async (request, response) => {
+      receivedLength = request.headers["content-length"];
+      receivedEncoding = request.headers["transfer-encoding"];
+      for await (const chunk of request) receivedBytes += chunk.length;
+      response.writeHead(201, { "content-type": "application/json" });
+      response.end("{}");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const forward = createBffProxy({
+        apiBaseUrl: `http://127.0.0.1:${port}`,
+        appOrigin: "http://web",
+        accessToken: async () => "token",
+      });
+      const form = new FormData();
+      form.set("document_type", "resume");
+      form.set("file", new Blob(["%PDF-1.7\nresume"], { type: "application/pdf" }), "cv.pdf");
+      const request = new Request("http://web/api/tf/v1/candidate-cases/c1/attachments", {
+        method: "POST", headers: { origin: "http://web" }, body: form,
+      });
+      expect(request.headers.has("content-length")).toBe(false);
+      const result = await forward(request, ["v1", "candidate-cases", "c1", "attachments"]);
+      expect(result.status).toBe(201);
+      expect(receivedBytes).toBeGreaterThan(0);
+      expect(receivedLength).toBe(String(receivedBytes));
+      expect(receivedEncoding).toBeUndefined();
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
+  });
+
   it("returns an unauthorized problem without a session and never calls the API", async () => {
     const { forward, fetchImpl } = proxy(undefined);
     const response = await forward(new Request("http://web/api/tf/v1/candidate-cases"), ["v1", "candidate-cases"]);

@@ -857,13 +857,6 @@ export interface components {
             /** Id */
             id: string;
         };
-        /** Body_upload_attachment_v1_candidate_cases__candidate_case_id__attachments_post */
-        Body_upload_attachment_v1_candidate_cases__candidate_case_id__attachments_post: {
-            /** Document Type */
-            document_type: string;
-            /** File */
-            file: string;
-        };
         /** CalendarSubscriptionResponse */
         CalendarSubscriptionResponse: {
             /**
@@ -2282,7 +2275,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": components["schemas"]["Body_upload_attachment_v1_candidate_cases__candidate_case_id__attachments_post"];
+                "multipart/form-data": {
+                    document_type: string;
+                    /** Format: binary */
+                    file: string;
+                };
             };
         };
         responses: {
@@ -2294,6 +2291,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AttachmentResponse"];
                 };
+            };
+            /** @description An explicit valid Content-Length without Transfer-Encoding is required */
+            411: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Attachment file or multipart body exceeds the upload limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -7,6 +7,7 @@ from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.attachment_router import _service
+from app.api.upload_framing import read_upload_body, require_upload_length
 from app.modules.attachments.application.attachment_service import ALLOWED_CONTENT_TYPES
 from app.modules.candidates.application.consent import VERSION, render_consent
 from app.modules.candidates.application.submit_application import (
@@ -138,16 +139,7 @@ _MULTIPART = {
 )
 async def apply(slug: str, requisition_id: str, request: Request, session: SessionDep) -> Received:
     settings = request.app.state.runtime_settings
-    cap = settings.attachment_max_bytes + 65536
-    length = request.headers.get("content-length", "")
-    if (
-        request.headers.get("transfer-encoding") is not None
-        or not length.isascii()
-        or not length.isdigit()
-    ):
-        raise HTTPException(411, "An explicit Content-Length is required")
-    if len(length) > 20 or int(length) > cap:
-        raise HTTPException(413, "Application is too large")
+    cap = require_upload_length(request, settings.attachment_max_bytes)
     origin = request.headers.get("origin")
     if origin is not None and origin not in settings.cors_origins:
         raise HTTPException(403, "Cross-origin requests are not allowed")
@@ -159,15 +151,7 @@ async def apply(slug: str, requisition_id: str, request: Request, session: Sessi
             settings.careers_apply_limit_per_hour,
             3600,
         )
-        # Count the actual body too: a forged length cannot bypass the cap on ASGI transports.
-        size = 0
-        body = bytearray()
-        async for chunk in request.stream():
-            size += len(chunk)
-            if size > cap:
-                raise HTTPException(413, "Application is too large")
-            body.extend(chunk)
-        request._body = bytes(body)
+        await read_upload_body(request, cap)
         try:
             async with request.form(max_files=1, max_fields=8, max_part_size=65536) as form:
                 if any(len(form.getlist(key)) > 1 for key in form):
