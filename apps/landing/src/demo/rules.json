@@ -1,0 +1,80 @@
+{
+  "source_digest": "a2092b5dc8aec6323faaaab8e72ae3b5325bc51187a4d850000cd53cfc2f2361",
+  "stages": [
+    "applied",
+    "screening",
+    "interviewing",
+    "offer_pending_approval",
+    "offer_approved",
+    "offer_rejected",
+    "hired",
+    "rejected",
+    "withdrawn"
+  ],
+  "allowed_transitions": {
+    "applied": [
+      "screening",
+      "rejected",
+      "withdrawn"
+    ],
+    "screening": [
+      "interviewing",
+      "rejected",
+      "withdrawn"
+    ],
+    "interviewing": [
+      "offer_pending_approval",
+      "rejected",
+      "withdrawn"
+    ],
+    "offer_pending_approval": [
+      "offer_approved",
+      "offer_rejected",
+      "withdrawn"
+    ],
+    "offer_approved": [
+      "hired",
+      "withdrawn"
+    ],
+    "offer_rejected": [
+      "rejected",
+      "withdrawn"
+    ],
+    "hired": [],
+    "rejected": [],
+    "withdrawn": []
+  },
+  "offer_flow_stages": [
+    "offer_pending_approval",
+    "offer_approved",
+    "offer_rejected"
+  ],
+  "messages": {
+    "offer_flow": "Offer stages can only be changed through the offers flow",
+    "approved_offer_required": "An approved offer is required before hiring a candidate",
+    "invalid_transition": "Invalid candidate stage transition: {from} -> {to}"
+  },
+  "stage_changed_fields": [
+    "candidate_case_id",
+    "from_stage",
+    "to_stage",
+    "version"
+  ],
+  "event": {
+    "type": "candidate_case.stage_changed.v1",
+    "source": "urn:talentflow:candidates",
+    "envelope_required": [
+      "specversion",
+      "id",
+      "source",
+      "type",
+      "time",
+      "datacontenttype",
+      "subject",
+      "tenantid",
+      "correlationid",
+      "causationid",
+      "data"
+    ]
+  }
+}

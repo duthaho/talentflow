@@ -1,4 +1,4 @@
-.PHONY: seed api-client
+.PHONY: seed api-client landing-rules
 
 seed:
 	docker compose --profile tools run --rm --build seed
@@ -6,3 +6,6 @@ seed:
 api-client:
 	uv run python -m scripts.export_openapi web/openapi.json
 	npm --prefix web run api:generate
+
+landing-rules:
+	uv run python -m scripts.landing_demo_rules

@@ -1,0 +1,1276 @@
+{
+  "source_digest": "a2092b5dc8aec6323faaaab8e72ae3b5325bc51187a4d850000cd53cfc2f2361",
+  "cases": [
+    {
+      "from": "applied",
+      "to": "applied",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: applied -> applied"
+    },
+    {
+      "from": "applied",
+      "to": "applied",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: applied -> applied"
+    },
+    {
+      "from": "applied",
+      "to": "screening",
+      "approved_offer": false,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "applied",
+      "to": "screening",
+      "approved_offer": true,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "applied",
+      "to": "interviewing",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: applied -> interviewing"
+    },
+    {
+      "from": "applied",
+      "to": "interviewing",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: applied -> interviewing"
+    },
+    {
+      "from": "applied",
+      "to": "offer_pending_approval",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "applied",
+      "to": "offer_pending_approval",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "applied",
+      "to": "offer_approved",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "applied",
+      "to": "offer_approved",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "applied",
+      "to": "offer_rejected",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "applied",
+      "to": "offer_rejected",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "applied",
+      "to": "hired",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: applied -> hired"
+    },
+    {
+      "from": "applied",
+      "to": "hired",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: applied -> hired"
+    },
+    {
+      "from": "applied",
+      "to": "rejected",
+      "approved_offer": false,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "applied",
+      "to": "rejected",
+      "approved_offer": true,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "applied",
+      "to": "withdrawn",
+      "approved_offer": false,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "applied",
+      "to": "withdrawn",
+      "approved_offer": true,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "screening",
+      "to": "applied",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: screening -> applied"
+    },
+    {
+      "from": "screening",
+      "to": "applied",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: screening -> applied"
+    },
+    {
+      "from": "screening",
+      "to": "screening",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: screening -> screening"
+    },
+    {
+      "from": "screening",
+      "to": "screening",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: screening -> screening"
+    },
+    {
+      "from": "screening",
+      "to": "interviewing",
+      "approved_offer": false,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "screening",
+      "to": "interviewing",
+      "approved_offer": true,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "screening",
+      "to": "offer_pending_approval",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "screening",
+      "to": "offer_pending_approval",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "screening",
+      "to": "offer_approved",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "screening",
+      "to": "offer_approved",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "screening",
+      "to": "offer_rejected",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "screening",
+      "to": "offer_rejected",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "screening",
+      "to": "hired",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: screening -> hired"
+    },
+    {
+      "from": "screening",
+      "to": "hired",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: screening -> hired"
+    },
+    {
+      "from": "screening",
+      "to": "rejected",
+      "approved_offer": false,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "screening",
+      "to": "rejected",
+      "approved_offer": true,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "screening",
+      "to": "withdrawn",
+      "approved_offer": false,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "screening",
+      "to": "withdrawn",
+      "approved_offer": true,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "interviewing",
+      "to": "applied",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: interviewing -> applied"
+    },
+    {
+      "from": "interviewing",
+      "to": "applied",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: interviewing -> applied"
+    },
+    {
+      "from": "interviewing",
+      "to": "screening",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: interviewing -> screening"
+    },
+    {
+      "from": "interviewing",
+      "to": "screening",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: interviewing -> screening"
+    },
+    {
+      "from": "interviewing",
+      "to": "interviewing",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: interviewing -> interviewing"
+    },
+    {
+      "from": "interviewing",
+      "to": "interviewing",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: interviewing -> interviewing"
+    },
+    {
+      "from": "interviewing",
+      "to": "offer_pending_approval",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "interviewing",
+      "to": "offer_pending_approval",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "interviewing",
+      "to": "offer_approved",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "interviewing",
+      "to": "offer_approved",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "interviewing",
+      "to": "offer_rejected",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "interviewing",
+      "to": "offer_rejected",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "interviewing",
+      "to": "hired",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: interviewing -> hired"
+    },
+    {
+      "from": "interviewing",
+      "to": "hired",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: interviewing -> hired"
+    },
+    {
+      "from": "interviewing",
+      "to": "rejected",
+      "approved_offer": false,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "interviewing",
+      "to": "rejected",
+      "approved_offer": true,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "interviewing",
+      "to": "withdrawn",
+      "approved_offer": false,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "interviewing",
+      "to": "withdrawn",
+      "approved_offer": true,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "applied",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_pending_approval -> applied"
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "applied",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_pending_approval -> applied"
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "screening",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_pending_approval -> screening"
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "screening",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_pending_approval -> screening"
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "interviewing",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_pending_approval -> interviewing"
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "interviewing",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_pending_approval -> interviewing"
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "offer_pending_approval",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "offer_pending_approval",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "offer_approved",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "offer_approved",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "offer_rejected",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "offer_rejected",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "hired",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_pending_approval -> hired"
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "hired",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_pending_approval -> hired"
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "rejected",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_pending_approval -> rejected"
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "rejected",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_pending_approval -> rejected"
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "withdrawn",
+      "approved_offer": false,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "offer_pending_approval",
+      "to": "withdrawn",
+      "approved_offer": true,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "offer_approved",
+      "to": "applied",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_approved -> applied"
+    },
+    {
+      "from": "offer_approved",
+      "to": "applied",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_approved -> applied"
+    },
+    {
+      "from": "offer_approved",
+      "to": "screening",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_approved -> screening"
+    },
+    {
+      "from": "offer_approved",
+      "to": "screening",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_approved -> screening"
+    },
+    {
+      "from": "offer_approved",
+      "to": "interviewing",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_approved -> interviewing"
+    },
+    {
+      "from": "offer_approved",
+      "to": "interviewing",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_approved -> interviewing"
+    },
+    {
+      "from": "offer_approved",
+      "to": "offer_pending_approval",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_approved",
+      "to": "offer_pending_approval",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_approved",
+      "to": "offer_approved",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_approved",
+      "to": "offer_approved",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_approved",
+      "to": "offer_rejected",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_approved",
+      "to": "offer_rejected",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_approved",
+      "to": "hired",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "approved_offer_required",
+      "detail": "An approved offer is required before hiring a candidate"
+    },
+    {
+      "from": "offer_approved",
+      "to": "hired",
+      "approved_offer": true,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "offer_approved",
+      "to": "rejected",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_approved -> rejected"
+    },
+    {
+      "from": "offer_approved",
+      "to": "rejected",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_approved -> rejected"
+    },
+    {
+      "from": "offer_approved",
+      "to": "withdrawn",
+      "approved_offer": false,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "offer_approved",
+      "to": "withdrawn",
+      "approved_offer": true,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "offer_rejected",
+      "to": "applied",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_rejected -> applied"
+    },
+    {
+      "from": "offer_rejected",
+      "to": "applied",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_rejected -> applied"
+    },
+    {
+      "from": "offer_rejected",
+      "to": "screening",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_rejected -> screening"
+    },
+    {
+      "from": "offer_rejected",
+      "to": "screening",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_rejected -> screening"
+    },
+    {
+      "from": "offer_rejected",
+      "to": "interviewing",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_rejected -> interviewing"
+    },
+    {
+      "from": "offer_rejected",
+      "to": "interviewing",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_rejected -> interviewing"
+    },
+    {
+      "from": "offer_rejected",
+      "to": "offer_pending_approval",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_rejected",
+      "to": "offer_pending_approval",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_rejected",
+      "to": "offer_approved",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_rejected",
+      "to": "offer_approved",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_rejected",
+      "to": "offer_rejected",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_rejected",
+      "to": "offer_rejected",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "offer_rejected",
+      "to": "hired",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_rejected -> hired"
+    },
+    {
+      "from": "offer_rejected",
+      "to": "hired",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: offer_rejected -> hired"
+    },
+    {
+      "from": "offer_rejected",
+      "to": "rejected",
+      "approved_offer": false,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "offer_rejected",
+      "to": "rejected",
+      "approved_offer": true,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "offer_rejected",
+      "to": "withdrawn",
+      "approved_offer": false,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "offer_rejected",
+      "to": "withdrawn",
+      "approved_offer": true,
+      "outcome": "accepted",
+      "version": 2
+    },
+    {
+      "from": "hired",
+      "to": "applied",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: hired -> applied"
+    },
+    {
+      "from": "hired",
+      "to": "applied",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: hired -> applied"
+    },
+    {
+      "from": "hired",
+      "to": "screening",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: hired -> screening"
+    },
+    {
+      "from": "hired",
+      "to": "screening",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: hired -> screening"
+    },
+    {
+      "from": "hired",
+      "to": "interviewing",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: hired -> interviewing"
+    },
+    {
+      "from": "hired",
+      "to": "interviewing",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: hired -> interviewing"
+    },
+    {
+      "from": "hired",
+      "to": "offer_pending_approval",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "hired",
+      "to": "offer_pending_approval",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "hired",
+      "to": "offer_approved",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "hired",
+      "to": "offer_approved",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "hired",
+      "to": "offer_rejected",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "hired",
+      "to": "offer_rejected",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "hired",
+      "to": "hired",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: hired -> hired"
+    },
+    {
+      "from": "hired",
+      "to": "hired",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: hired -> hired"
+    },
+    {
+      "from": "hired",
+      "to": "rejected",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: hired -> rejected"
+    },
+    {
+      "from": "hired",
+      "to": "rejected",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: hired -> rejected"
+    },
+    {
+      "from": "hired",
+      "to": "withdrawn",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: hired -> withdrawn"
+    },
+    {
+      "from": "hired",
+      "to": "withdrawn",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: hired -> withdrawn"
+    },
+    {
+      "from": "rejected",
+      "to": "applied",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: rejected -> applied"
+    },
+    {
+      "from": "rejected",
+      "to": "applied",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: rejected -> applied"
+    },
+    {
+      "from": "rejected",
+      "to": "screening",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: rejected -> screening"
+    },
+    {
+      "from": "rejected",
+      "to": "screening",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: rejected -> screening"
+    },
+    {
+      "from": "rejected",
+      "to": "interviewing",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: rejected -> interviewing"
+    },
+    {
+      "from": "rejected",
+      "to": "interviewing",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: rejected -> interviewing"
+    },
+    {
+      "from": "rejected",
+      "to": "offer_pending_approval",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "rejected",
+      "to": "offer_pending_approval",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "rejected",
+      "to": "offer_approved",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "rejected",
+      "to": "offer_approved",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "rejected",
+      "to": "offer_rejected",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "rejected",
+      "to": "offer_rejected",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "rejected",
+      "to": "hired",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: rejected -> hired"
+    },
+    {
+      "from": "rejected",
+      "to": "hired",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: rejected -> hired"
+    },
+    {
+      "from": "rejected",
+      "to": "rejected",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: rejected -> rejected"
+    },
+    {
+      "from": "rejected",
+      "to": "rejected",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: rejected -> rejected"
+    },
+    {
+      "from": "rejected",
+      "to": "withdrawn",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: rejected -> withdrawn"
+    },
+    {
+      "from": "rejected",
+      "to": "withdrawn",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: rejected -> withdrawn"
+    },
+    {
+      "from": "withdrawn",
+      "to": "applied",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: withdrawn -> applied"
+    },
+    {
+      "from": "withdrawn",
+      "to": "applied",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: withdrawn -> applied"
+    },
+    {
+      "from": "withdrawn",
+      "to": "screening",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: withdrawn -> screening"
+    },
+    {
+      "from": "withdrawn",
+      "to": "screening",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: withdrawn -> screening"
+    },
+    {
+      "from": "withdrawn",
+      "to": "interviewing",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: withdrawn -> interviewing"
+    },
+    {
+      "from": "withdrawn",
+      "to": "interviewing",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: withdrawn -> interviewing"
+    },
+    {
+      "from": "withdrawn",
+      "to": "offer_pending_approval",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "withdrawn",
+      "to": "offer_pending_approval",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "withdrawn",
+      "to": "offer_approved",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "withdrawn",
+      "to": "offer_approved",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "withdrawn",
+      "to": "offer_rejected",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "withdrawn",
+      "to": "offer_rejected",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "offer_flow",
+      "detail": "Offer stages can only be changed through the offers flow"
+    },
+    {
+      "from": "withdrawn",
+      "to": "hired",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: withdrawn -> hired"
+    },
+    {
+      "from": "withdrawn",
+      "to": "hired",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: withdrawn -> hired"
+    },
+    {
+      "from": "withdrawn",
+      "to": "rejected",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: withdrawn -> rejected"
+    },
+    {
+      "from": "withdrawn",
+      "to": "rejected",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: withdrawn -> rejected"
+    },
+    {
+      "from": "withdrawn",
+      "to": "withdrawn",
+      "approved_offer": false,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: withdrawn -> withdrawn"
+    },
+    {
+      "from": "withdrawn",
+      "to": "withdrawn",
+      "approved_offer": true,
+      "outcome": "refused",
+      "rule": "invalid_transition",
+      "detail": "Invalid candidate stage transition: withdrawn -> withdrawn"
+    }
+  ]
+}
