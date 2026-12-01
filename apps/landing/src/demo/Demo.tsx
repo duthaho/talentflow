@@ -23,6 +23,7 @@ export function Demo() {
   const moveButtons = useRef(new Map<string, HTMLButtonElement>());
   const menuRef = useRef<HTMLUListElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
+  const showAllRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     menuRef.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
@@ -44,6 +45,18 @@ export function Demo() {
   const tabs: Filter[] = ["all", ...STAGES];
   const visible = state.candidates.filter((c) => filter === "all" || c.stage === filter);
 
+  // Keep keyboard focus in the demo when the moved row leaves the filtered list: the next visible row,
+  // else the previous one, else the empty-state control.
+  const focusAfterMove = (candidate: Candidate, nextState: DemoState) => {
+    const shown = (c: Candidate) => filter === "all" || c.stage === filter;
+    const before = visible.map((c) => c.id);
+    const after = new Set(nextState.candidates.filter(shown).map((c) => c.id));
+    const index = before.indexOf(candidate.id);
+    const target =
+      [candidate.id, ...before.slice(index + 1), ...before.slice(0, index).reverse()].find((id) => after.has(id)) ?? null;
+    requestAnimationFrame(() => (target ? moveButtons.current.get(target) : showAllRef.current)?.focus());
+  };
+
   const attempt = (candidate: Candidate, to: Stage) => {
     const next = move(state, candidate.id, to);
     serial.current += 1;
@@ -56,7 +69,7 @@ export function Demo() {
     } else {
       setAnnouncement(format(m.demo.liveRefused, { detail: next.result.detail }));
     }
-    requestAnimationFrame(() => moveButtons.current.get(candidate.id)?.focus());
+    focusAfterMove(candidate, next.state);
   };
 
   const reset = () => {
@@ -137,6 +150,14 @@ export function Demo() {
               {m.demo.sample}
             </span>
           </p>
+          {visible.length === 0 && filter !== "all" && (
+            <div className="register__empty" tabIndex={-1}>
+              <p id={`${ids}-empty`}>{format(m.demo.emptyStage, { stage: label(filter) })}</p>
+              <button type="button" className="btn btn--ghost btn--small" ref={showAllRef} aria-describedby={`${ids}-empty`} onClick={() => setFilter("all")}>
+                {m.demo.showAll}
+              </button>
+            </div>
+          )}
           <ul className="register__list">
             {visible.map((c) => {
               const index = state.candidates.indexOf(c);

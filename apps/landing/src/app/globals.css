@@ -181,6 +181,8 @@ img { max-width: 100%; height: auto; }
 .register__req { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1rem; margin: 0 0 1rem; font-family: var(--serif); font-size: 1.5rem; line-height: 1.2; }
 .register__sample { display: inline-flex; align-items: center; gap: .45rem; font-family: var(--sans); font-size: .875rem; color: var(--ink-2); }
 .dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--stamp); display: inline-block; flex: none; }
+.register__empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; padding: 1rem 0; border-top: 1.5px solid var(--ink); color: var(--ink-2); }
+.register__empty p { margin: 0; }
 .register__list { list-style: none; margin: 0; padding: 0; border-top: 1.5px solid var(--ink); }
 .row { position: relative; display: grid; grid-template-columns: 2.25rem minmax(0, 1fr) auto; align-items: center; gap: .25rem .75rem; padding: .85rem 0; border-bottom: 1px solid var(--rule); }
 .row__no { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: .875rem; }

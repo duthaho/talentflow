@@ -76,6 +76,8 @@ export const en = {
     hintName: "Sam Kowalski",
     hintStage: "Hired",
     reset: "Reset demo",
+    emptyStage: "No sample candidates are in {stage} right now.",
+    showAll: "Show all stages",
     resetDone: "Demo reset. The sample data is back to its first state.",
     outcomeTitle: "What just happened",
     empty: "Make a move and the file will show what TalentFlow does on the server.",
