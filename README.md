@@ -203,3 +203,8 @@ For the careers migration PostgreSQL round trip, set
 `CAREERS_MIGRATION_DATABASE_URL` to a fresh disposable database and run
 `uv run python -m pytest tests/integration/test_careers_migration.py`. It verifies
 upgrade/downgrade/upgrade while preserving the webhook schema and existing endpoint.
+
+## License
+
+TalentFlow is licensed under [Apache-2.0](LICENSE).
+Fonts in `docs/design/DUTH-164/prototypes` remain licensed under OFL-1.1.

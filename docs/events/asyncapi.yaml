@@ -30,7 +30,8 @@ info:
     `reserved` = name and schema fixed, published by the named later issue), and whether tenant
     webhooks (DUTH-62) may deliver it.
   license:
-    name: Proprietary showcase
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
 defaultContentType: application/cloudevents+json
 
 servers:
