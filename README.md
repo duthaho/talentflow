@@ -130,7 +130,7 @@ Status reflects the code at commit `db1f7bc` (2026-11-24). A row moves to `imple
 | PostgreSQL Row-Level Security (DUTH-67) | Tenant isolation even when a query forgets its predicate | — | — | — | planned — stage 7 |
 | Envelope encryption and crypto-shredding with OpenBao (DUTH-68) | PII unreadable at rest; deletion by destroying keys | — | — | [003](docs/adr/003-local-open-source-runtime-stack.md) | planned — stage 7 |
 | Data subject access export (DUTH-69) | Privacy rights as a product feature | — | — | — | planned — stage 7 |
-| Hash-chained, tamper-evident audit (DUTH-70) | Detects edited or deleted audit rows | — | — | — | planned — stage 7 |
+| Hash-chained, tamper-evident audit (DUTH-70) | Per-tenant serialized appends; detect edits, gaps and truncation | [`chain.py`](app/modules/audit/infrastructure/chain.py), [`audit_verify.py`](app/workers/audit_verify.py) | [`test_audit_chain.py`](tests/integration/test_audit_chain.py) | [013](docs/adr/013-tamper-evident-audit-chain.md) | implemented |
 | LLM gateway with guardrails and offline evals (DUTH-71) | AI behind one port: redaction, budgets, audit, testable | — | — | planned with DUTH-71 | planned — stage 8 |
 | AI resume parsing with human confirmation (DUTH-72) | Assistive AI, a human decides | — | — | — | planned — stage 8 |
 | Semantic matching with pgvector (DUTH-73) | Embeddings in the system of record; advisory scores only | — | — | [003](docs/adr/003-local-open-source-runtime-stack.md) | planned — stage 8 |
@@ -211,3 +211,5 @@ upgrade/downgrade/upgrade while preserving the webhook schema and existing endpo
 
 TalentFlow is licensed under [Apache-2.0](LICENSE).
 Fonts in `docs/design/DUTH-164/prototypes` remain licensed under OFL-1.1.
+
+Verify audit integrity with `make audit-verify` or `uv run python -m app.workers.audit_verify --tenant TENANT_ID` (`DATABASE_URL` selects the database). See [ADR 013](docs/adr/013-tamper-evident-audit-chain.md) for the hash format, threat model and coordinated migration rollout.

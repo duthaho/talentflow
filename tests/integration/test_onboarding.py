@@ -9,6 +9,7 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import sessionmaker
 
 import app.shared.models  # noqa: F401
+from app.modules.audit.infrastructure.chain import append_audit
 from app.modules.audit.persistence import AuditEvent
 from app.modules.candidates.persistence import CandidateCase
 from app.modules.onboarding.application.run_due import DueStepRunner
@@ -61,7 +62,8 @@ def process():
             )
         )
         s.add(
-            AuditEvent(
+            append_audit(
+                s,
                 tenant_id=tenant,
                 actor_id="hire",
                 action="candidate_case.stage_transitioned",
@@ -188,7 +190,6 @@ def test_compensation_failure_stops_automatic_work(process):
     with process[0].begin() as s:
         saga = s.scalar(select(Saga))
         erase(s, saga, process[4][0])
-        from app.modules.audit.persistence import AuditEvent
 
         s.flush()
 

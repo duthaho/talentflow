@@ -9,3 +9,7 @@ api-client:
 
 landing-rules:
 	uv run python -m scripts.landing_demo_rules
+
+.PHONY: audit-verify
+audit-verify:
+	uv run python -m app.workers.audit_verify

@@ -9,7 +9,7 @@ from uuid import uuid4
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
-from app.modules.audit.persistence import AuditEvent
+from app.modules.audit.persistence import append_audit
 from app.modules.organization.persistence import Tenant
 from app.modules.webhooks.application.contracts import WebhookError
 from app.modules.webhooks.application.signing import aad
@@ -54,21 +54,20 @@ def audit(session, endpoint, actor_id, action, correlation_id, *, secret_id=None
             )
         )
     )
-    session.add(
-        AuditEvent(
-            tenant_id=endpoint.tenant_id,
-            actor_id=actor_id,
-            action="webhook." + action,
-            aggregate_type="webhook_endpoint",
-            aggregate_id=endpoint.id,
-            correlation_id=correlation_id,
-            metadata_json={
-                "endpoint_id": endpoint.id,
-                "host": urlsplit(endpoint.url).hostname,
-                "event_types": types,
-                "secret_id": secret_id,
-            },
-        )
+    append_audit(
+        session,
+        tenant_id=endpoint.tenant_id,
+        actor_id=actor_id,
+        action="webhook." + action,
+        aggregate_type="webhook_endpoint",
+        aggregate_id=endpoint.id,
+        correlation_id=correlation_id,
+        metadata_json={
+            "endpoint_id": endpoint.id,
+            "host": urlsplit(endpoint.url).hostname,
+            "event_types": types,
+            "secret_id": secret_id,
+        },
     )
 
 

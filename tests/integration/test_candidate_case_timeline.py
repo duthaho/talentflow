@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from app.main import create_app
 from app.modules.attachments.persistence import Attachment
+from app.modules.audit.infrastructure.chain import append_audit
 from app.modules.audit.persistence import AuditEvent
 from app.shared.models import Membership, User
 from app.shared.problem_details import PROBLEM_TYPE_BASE
@@ -30,7 +31,9 @@ def context(tmp_path: Path):
         yield client, headers, foreign_headers, case
 
 
-def _event(tenant: str, case: str, event_id: str, timestamp: datetime, **overrides) -> AuditEvent:
+def _event(
+    session, tenant: str, case: str, event_id: str, timestamp: datetime, **overrides
+) -> AuditEvent:
     values = dict(
         id=event_id,
         tenant_id=tenant,
@@ -42,7 +45,7 @@ def _event(tenant: str, case: str, event_id: str, timestamp: datetime, **overrid
         metadata_json={},
         created_at=timestamp,
     )
-    return AuditEvent(**(values | overrides))
+    return append_audit(session, **(values | overrides))
 
 
 def _seven_events(client, headers, case) -> list[str]:
@@ -53,6 +56,7 @@ def _seven_events(client, headers, case) -> list[str]:
         for index in range(6):
             session.add(
                 _event(
+                    session,
                     headers["X-Tenant-Id"],
                     case["id"],
                     f"event-{index}",
@@ -180,6 +184,7 @@ def test_attachment_join_requires_tenant_on_both_events_and_attachments(context)
         ]:
             session.add(
                 _event(
+                    session,
                     tenant,
                     case["id"],
                     event_id,
@@ -209,7 +214,9 @@ def test_reusing_cursor_cannot_change_timeline_scope(context, destination: str) 
     with client.app.state.session_factory() as session:
         created = session.scalar(select(AuditEvent).where(AuditEvent.aggregate_id == target["id"]))
         created.created_at = BASE - timedelta(days=1)
-        session.add(_event(target_headers["X-Tenant-Id"], target["id"], "target-event", BASE))
+        session.add(
+            _event(session, target_headers["X-Tenant-Id"], target["id"], "target-event", BASE)
+        )
         session.commit()
         expected = ["target-event", created.id]
     items = _page(client, target_headers, target["id"], cursor=cursor)["items"]
@@ -223,6 +230,7 @@ def test_seeded_pii_never_appears_in_serialized_timeline(context) -> None:
         for index, (action, metadata) in enumerate(ALLOWLIST_ROWS):
             session.add(
                 _event(
+                    session,
                     headers["X-Tenant-Id"],
                     case["id"],
                     f"redact-{index}",
@@ -233,6 +241,7 @@ def test_seeded_pii_never_appears_in_serialized_timeline(context) -> None:
             )
         session.add(
             _event(
+                session,
                 headers["X-Tenant-Id"],
                 case["id"],
                 "nested",

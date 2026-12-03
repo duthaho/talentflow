@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.attachments.application.ports import Attachment
 from app.modules.attachments.persistence import Attachment as AttachmentRecord
-from app.modules.audit.persistence import AuditEvent
+from app.modules.audit.persistence import append_audit
 from app.modules.candidates.persistence import CandidateCase
 
 
@@ -80,16 +80,15 @@ class SqlAlchemyAuditRecorder:
         correlation_id: str,
         metadata: dict[str, object],
     ) -> None:
-        self._session.add(
-            AuditEvent(
-                tenant_id=tenant_id,
-                actor_id=actor_id,
-                action=action,
-                aggregate_type=aggregate_type,
-                aggregate_id=aggregate_id,
-                correlation_id=correlation_id,
-                metadata_json=metadata,
-            )
+        append_audit(
+            self._session,
+            tenant_id=tenant_id,
+            actor_id=actor_id,
+            action=action,
+            aggregate_type=aggregate_type,
+            aggregate_id=aggregate_id,
+            correlation_id=correlation_id,
+            metadata_json=metadata,
         )
 
 

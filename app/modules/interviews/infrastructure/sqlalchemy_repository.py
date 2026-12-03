@@ -3,7 +3,7 @@ from datetime import UTC
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modules.audit.persistence import AuditEvent
+from app.modules.audit.persistence import append_audit
 from app.modules.candidates.persistence import CandidateCase
 from app.modules.interviews.application.ports import Feedback
 from app.modules.interviews.domain.interview import Interview
@@ -134,16 +134,15 @@ class SqlAlchemyInterviewRepository:
         correlation_id: str,
         metadata: dict[str, object],
     ) -> None:
-        self._session.add(
-            AuditEvent(
-                tenant_id=tenant_id,
-                actor_id=actor_id,
-                action=action,
-                aggregate_type="interview",
-                aggregate_id=aggregate_id,
-                correlation_id=correlation_id,
-                metadata_json=metadata,
-            )
+        append_audit(
+            self._session,
+            tenant_id=tenant_id,
+            actor_id=actor_id,
+            action=action,
+            aggregate_type="interview",
+            aggregate_id=aggregate_id,
+            correlation_id=correlation_id,
+            metadata_json=metadata,
         )
 
 
