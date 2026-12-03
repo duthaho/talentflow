@@ -18,8 +18,8 @@ info:
       Exception: PATCH validates its body first, because the gate reads the parsed model, so an
       invalid PATCH body gets 422 `validation-error` before the gate.
   license:
-    name: Proprietary showcase
-    identifier: LicenseRef-Proprietary
+    name: Apache-2.0
+    identifier: Apache-2.0
 
 servers:
   - url: http://localhost:8000
