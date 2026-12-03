@@ -9,25 +9,33 @@ on:
 
 permissions:
   contents: read
-  security-events: write
 
 jobs:
   codeql:
     runs-on: ubuntu-24.04
+    permissions:
+      # SARIF upload reads workflow-run metadata in this private repository.
+      actions: read
+      contents: read
+      security-events: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: github/codeql-action/init@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: python
           build-mode: none
-      - uses: github/codeql-action/analyze@v3
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
 
   dependency-vulnerabilities:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Report high and critical dependency vulnerabilities
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-ref: .
           scan-type: fs
@@ -38,7 +46,7 @@ jobs:
           ignorefile: .trivyignore
           exit-code: '0'
       - name: Block critical dependency vulnerabilities
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-ref: .
           scan-type: fs
@@ -53,7 +61,9 @@ jobs:
   container-vulnerabilities:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Build candidate image
         run: docker build --tag talentflow:security-scan .
       - name: Verify remediated Python trust store
@@ -61,7 +71,7 @@ jobs:
           docker run --rm talentflow:security-scan /usr/local/bin/python -c
           "import certifi; assert certifi.__version__ >= '2026.10.19'"
       - name: Report high and critical image vulnerabilities
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: talentflow:security-scan
           format: table
@@ -69,7 +79,7 @@ jobs:
           ignorefile: .trivyignore
           exit-code: '0'
       - name: Block critical image vulnerabilities
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: talentflow:security-scan
           format: table
