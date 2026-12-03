@@ -179,9 +179,9 @@ Interactive demo:
 
 Quality bars (enforced in CI on the production build):
 
-- AC15: Given Lighthouse CI on mobile emulation (3 runs, median), when it runs on the home page and the 404, then Performance, Accessibility, Best Practices and SEO are each ≥ 95.
-- AC16: Given the same runs, then LCP < 2.5 s, CLS < 0.1 and TBT < 200 ms (lab proxy for INP < 200 ms), and the initial JavaScript before the demo loads is ≤ 100 KB gzip.
-- AC17: Given axe-core in Playwright on the home page (with the demo open) and the 404, at 390 px and 1440 px, when it runs, then it reports zero violations of WCAG 2.2 A/AA rules. A manual check (keyboard-only pass, VoiceOver or NVDA pass, 200 % zoom and 320 px reflow) is recorded in the QA comment.
+- AC15: Given Lighthouse CI on mobile emulation (3 runs, median), when it runs on the home page and the 404, then Performance, Accessibility and Best Practices are each ≥ 95 on both pages, and SEO is ≥ 95 on the home page. The 404 is exempt from the SEO threshold because it correctly carries `noindex` (duthaho approval, 2026-12-01).
+- AC16: Given the same runs, then LCP < 2.5 s, CLS < 0.1 and TBT < 200 ms (lab proxy for INP < 200 ms), and the initial JavaScript before the demo loads is ≤ 160 KiB gzip (163,840 bytes; duthaho approval, 2026-12-01).
+- AC17: Given axe-core in Playwright on the home page (with the demo open) and the 404, at 390 px and 1440 px, when it runs, then it reports zero violations of WCAG 2.2 A/AA rules. Keyboard and 320 px reflow evidence is recorded in the QA comment. duthaho waived the missing VoiceOver/NVDA and real 200 % browser-zoom passes on 2026-12-01; these checks remain unperformed, not passed.
 - AC18: Given `prefers-reduced-motion: reduce`, when the page is used, then no transform, scroll-linked or path-draw animation runs, and every state change is still communicated (Playwright test with emulated media).
 - AC19: Given the deployed page, when its requests are inspected, then every request goes to the site's own origin (fonts and images self-hosted, no third-party scripts), and no cookies are set.
 - AC20: Given the built HTML, when inspected, then every page carries a meta Content-Security-Policy with `default-src 'self'`, `script-src 'self'` plus `sha256-` hashes only, **no `'unsafe-inline'` and no `'unsafe-eval'` in `script-src`**, `connect-src 'self'`, `object-src 'none'`, `base-uri 'self'` and `form-action 'none'`. Next's inline scripts change per build, so the hashes are computed by a post-build step from the exported HTML, and a test fails the build if any inline script lacks a matching hash. Directives a meta tag cannot carry are sent as response headers instead (AC20b). The CSP also sets `img-src 'self' data:`, `font-src 'self'`, `style-src 'self'`, `frame-src 'none'`, `worker-src 'none'` and `manifest-src 'self'`, plus `<meta name="referrer" content="strict-origin-when-cross-origin">`. Components use no inline `style` attributes; dynamic values go through classes or CSS variables set via CSSOM. A framework-emitted inline style that cannot be avoided is documented in the PR and decided at `security_review`.
@@ -332,9 +332,41 @@ The per-AC test plan is in Diễm-QA's comment on the issue (thread `01a22a1b`).
 
 - **Unit (Vitest):** static-export and config checks, metadata, messages/AST copy check, content claims, demo engine (162 cases), CSP hashing with negative fixtures, workflow lint.
 - **Browser (Playwright, production build served at `/` with `_headers` applied):** hero (AC4), 404 with status 404, response headers (AC20b), demo accepted and refused moves, keyboard, privacy (network and storage), reduced motion, CSP runtime, axe at 390 and 1440 including interactive states. Chromium for the full suite, plus Firefox and WebKit smoke tests for demo, keyboard and reduced motion.
-- **Lighthouse CI:** home and 404, mobile, 3 runs, median ≥ 95 in every category. LCP, CLS and TBT budgets, plus a summed gzip JS budget before the demo loads.
+- **Lighthouse CI:** home and 404, mobile, 3 runs, median ≥ 95 in every category except the requester-approved 404 SEO exception. LCP, CLS and TBT budgets, plus a summed gzip JS budget before the demo loads (160 KiB, approved below).
 - **Python:** `tests/unit/test_landing_demo_rules.py`. The existing `ruff`, pytest (coverage ≥ 85 %) and `web/` gates stay green.
-- **Manual (recorded in `qa`):** keyboard-only, VoiceOver or NVDA, 200 % zoom, 320 px reflow, light and dark themes, and a post-deploy smoke test on the live URL. AC17 is not signed off without a real screen-reader pass.
+- **Manual (recorded in `qa`):** keyboard-only, 320 px reflow and light/dark theme evidence. VoiceOver/NVDA and real 200 % browser zoom remain unperformed under duthaho's explicit delivery exception below; they are not marked as passed. A post-deploy smoke test remains required on the live URL after deployment.
+
+### Plan approval decisions (addendum, 2026-12-01)
+
+Recorded during DUTH-167 and DUTH-168. They amend the plan above; the rest of AC3–AC27 stands.
+
+**Final QA acceptance decisions:** duthaho approved all four pending items on DUTH-168 in comment
+`01a230d0-5f86-73f8-8e3f-c62672b181e1` (2026-12-01):
+
+- AC16: the initial JavaScript budget is **160 KiB**, replacing 100 KB; the existing gate uses 163,840 bytes.
+- AC15: omit the SEO threshold for the `noindex` 404 page; all home-page categories and the other three 404 categories remain gated.
+- AC17: accept the missing VoiceOver/NVDA and real 200 % browser-zoom evidence for this delivery. This is a requester-approved manual-test exception, not a completed accessibility check or an automated substitute. Keyboard, reflow and axe evidence remains applicable.
+- Source access: the repository is now public. QA verifies anonymous access to the repository and pinned proof links before acceptance.
+
+The tested application head is `010da0a087e259804f6c0423e5a1f48bcfd4d20e`; recording these decisions changes documentation only. There are no review-skip labels.
+
+- **Repository protection: option (a′),** chosen by duthaho instead of (a). A ruleset on `main` requires a pull request
+  with **0** approvals (every PR is opened by the `duthaho` account), blocks force pushes and deletion, and has no bypass
+  and no required status checks. The environment `production` (branch `main` only, no admin bypass) has duthaho as
+  required reviewer with "Prevent self-review" off, so every deployment needs duthaho's approval. `.github/CODEOWNERS` still
+  ships (AC23) but is not enforced by the ruleset.
+- **R2 accepted** by duthaho: the custom token's `Workers Scripts: Edit` covers every Worker in the account. Conditions:
+  `main`-only environment, an approval per deployment, a 90-day expiry (current token expires 2027-03-01).
+- **Zone `duthaho.dev` unchanged.** duthaho chose not to add the Configuration Rule, Redirect Rule or zone changes from
+  Rollout step 5. **AC23a is replaced by C1–C4**, with C5–C6 alongside, checked at `security_review`:
+  - C1: no `mailto:` or address-like string in any exported HTML page, including `404.html` (build-blocking test);
+  - C2: `Cache-Control: public, max-age=0, must-revalidate, no-transform` on HTML and the 404 response (AC20b);
+  - C3: no absolute `http://` URL in `href`/`src` of the built HTML (hygiene test);
+  - C4: the post-deploy smoke check compares the `sha256` of `/` and of a 404 response with `out/`, finds no `/cdn-cgi/`
+    or `cloudflareinsights` in the body and no `Speculation-Rules` header, and reports any difference as a visible
+    warning, without gating;
+  - C5: `workers_dev: false` and `preview_urls: false`;
+  - C6: `apps/landing/README.md` records the zone deviation, R2, the token rotation and the ruleset/environment setup.
 
 ### Sub-issues
 

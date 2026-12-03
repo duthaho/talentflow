@@ -7,3 +7,10 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /apps/landing
+    schedule:
+      interval: weekly
+    groups:
+      landing-minor-and-patch:
+        update-types: [minor, patch]

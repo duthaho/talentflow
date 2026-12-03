@@ -4,6 +4,8 @@ TalentFlow is a **multi-tenant HR candidate workflow and case-management platfor
 
 It is a **learning showcase**: one complete, runnable application that shows how an enterprise system is designed, built, operated and evolved. Every pattern is backed by code, tests and a short doc or ADR you can read side by side. It is written for engineers who want to see enterprise patterns in a codebase small enough to read in an afternoon, not in slides.
 
+> **Landing page:** [talentflow.duthaho.dev](https://talentflow.duthaho.dev) — try the candidate stage rules in your browser, no sign-up ([`apps/landing`](apps/landing/README.md), [ADR 012](docs/adr/012-static-marketing-site.md)).
+
 > **Architecture:** modular monolith with Clean/Hexagonal boundaries per bounded context, CQRS-lite, transactional outbox, idempotent background delivery. Python 3.13, FastAPI, SQLAlchemy 2, PostgreSQL, Redis.
 
 ## Where it is going
@@ -168,8 +170,9 @@ app/            FastAPI app, modules (domain / application / infrastructure), sh
 migrations/     Alembic revisions
 tests/          unit, integration and architecture tests
 web/            Next.js web app (BFF session, generated API client)
+apps/landing/   public landing page: static Next.js export on Cloudflare Workers
 docs/           architecture, roadmap, ADRs, runbooks
-scripts/        PostgreSQL backup/restore, demo seed, OpenAPI export
+scripts/        PostgreSQL backup/restore, demo seed, OpenAPI export, landing demo rules
 infra/opentofu/ legacy AWS foundation — out of scope, not maintained
 ```
 

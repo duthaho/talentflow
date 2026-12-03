@@ -1,0 +1,10 @@
+/out/
+/.next/
+/.wrangler/
+/.wrangler-dry/
+/.lighthouseci/
+/test-results/
+/playwright-report/
+/coverage/
+next-env.d.ts
+*.tsbuildinfo
