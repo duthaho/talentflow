@@ -10,7 +10,7 @@ State of `main` at `79c656b`:
 - The candidate lifecycle is the explicit state machine in `app/modules/workflow/domain/candidate_state_machine.py` (9 stages, 3 terminal). Integration events are catalogued in `docs/events/asyncapi.yaml` (ADR-006), e.g. `candidate_case.stage_changed.v1`.
 - The README pattern catalog lists 21 implemented patterns, each with code, tests and ADR links.
 - Runtime is local-only (DUTH-43 decision 1). Nothing is publicly hosted today.
-- The repo has no `LICENSE` file, and `docs/events/asyncapi.yaml` declares "Proprietary showcase". The code is public on GitHub but is **not** open source. The supporting stack (Postgres, Keycloak, RabbitMQ, etc.) is.
+- At that revision, the repo had no `LICENSE` file and its public code was not open source, unlike the supporting stack (Postgres, Keycloak, RabbitMQ, etc.). DUTH-187 subsequently adopts [Apache-2.0](../../LICENSE); DUTH-194 tracks the corresponding landing-page wording update.
 
 ## Decisions from the requester (duthaho, on this issue, 2026-11-30)
 

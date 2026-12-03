@@ -2,6 +2,7 @@
   "name": "talentflow-web",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "scripts": {
     "dev": "NODE_OPTIONS=\"--require ./ingress.cjs\" next dev",
     "build": "next build",

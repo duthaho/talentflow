@@ -12,8 +12,8 @@ info:
     - Flag keys, variants and evaluation reasons are never part of a response.
     - The gate-off responses for the webhook admin paths are in `webhooks-gate.overlay.yaml`.
   license:
-    name: Proprietary showcase
-    identifier: LicenseRef-Proprietary
+    name: Apache-2.0
+    identifier: Apache-2.0
 
 servers:
   - url: http://localhost:8000
