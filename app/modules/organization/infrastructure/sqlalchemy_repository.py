@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.modules.audit.persistence import AuditEvent
+from app.modules.audit.persistence import append_audit
 from app.modules.organization.application.ports import RequisitionPage, RequisitionView, TenantView
 from app.modules.organization.persistence import Membership, Requisition, Tenant, User
 
@@ -35,7 +35,8 @@ class SqlAlchemyOrganizationRepository:
         self._session.add_all(
             [
                 Membership(tenant_id=tenant.id, user_id=user.id, role="tenant_admin"),
-                AuditEvent(
+                append_audit(
+                    self._session,
                     tenant_id=tenant.id,
                     actor_id=user.id,
                     action="tenant.created",
@@ -62,16 +63,15 @@ class SqlAlchemyOrganizationRepository:
         )
         self._session.add(requisition)
         self._session.flush()
-        self._session.add(
-            AuditEvent(
-                tenant_id=tenant_id,
-                actor_id=actor_id,
-                action="requisition.created",
-                aggregate_type="requisition",
-                aggregate_id=requisition.id,
-                correlation_id=correlation_id,
-                metadata_json={"title": requisition.title},
-            )
+        append_audit(
+            self._session,
+            tenant_id=tenant_id,
+            actor_id=actor_id,
+            action="requisition.created",
+            aggregate_type="requisition",
+            aggregate_id=requisition.id,
+            correlation_id=correlation_id,
+            metadata_json={"title": requisition.title},
         )
         return RequisitionView(requisition.id, requisition.title, requisition.department)
 
@@ -94,16 +94,15 @@ class SqlAlchemyOrganizationRepository:
         if record.published != published:
             record.published = published
             record.published_at = datetime.now(UTC) if published else None
-            self._session.add(
-                AuditEvent(
-                    tenant_id=tenant_id,
-                    actor_id=actor_id,
-                    action="requisition.published" if published else "requisition.unpublished",
-                    aggregate_type="requisition",
-                    aggregate_id=record.id,
-                    correlation_id=correlation_id,
-                    metadata_json={},
-                )
+            append_audit(
+                self._session,
+                tenant_id=tenant_id,
+                actor_id=actor_id,
+                action="requisition.published" if published else "requisition.unpublished",
+                aggregate_type="requisition",
+                aggregate_id=record.id,
+                correlation_id=correlation_id,
+                metadata_json={},
             )
         return requisition_view(record)
 

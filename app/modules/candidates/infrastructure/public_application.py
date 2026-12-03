@@ -3,7 +3,7 @@ from hashlib import sha256
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from app.modules.audit.persistence import AuditEvent
+from app.modules.audit.persistence import append_audit
 from app.modules.candidates.application.consent import VERSION
 from app.modules.candidates.application.submit_application import (
     SYSTEM_ACTOR,
@@ -110,16 +110,15 @@ class SqlAlchemyApplicationRepository:
         )
 
     def reapply(self, tenant_id, candidate_id, requisition_id, correlation_id):
-        self.session.add(
-            AuditEvent(
-                tenant_id=tenant_id,
-                actor_id=SYSTEM_ACTOR,
-                action="candidate_case.reapplied",
-                aggregate_type="candidate_case",
-                aggregate_id=candidate_id,
-                correlation_id=correlation_id,
-                metadata_json={"requisition_id": requisition_id},
-            )
+        append_audit(
+            self.session,
+            tenant_id=tenant_id,
+            actor_id=SYSTEM_ACTOR,
+            action="candidate_case.reapplied",
+            aggregate_type="candidate_case",
+            aggregate_id=candidate_id,
+            correlation_id=correlation_id,
+            metadata_json={"requisition_id": requisition_id},
         )
 
     def commit(self):

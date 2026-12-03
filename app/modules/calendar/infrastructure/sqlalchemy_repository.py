@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modules.audit.persistence import AuditEvent
+from app.modules.audit.persistence import append_audit
 from app.modules.calendar.application.calendar_subscription import (
     CalendarEvent,
     CalendarSubscription,
@@ -104,16 +104,15 @@ class SqlAlchemyCalendarRepository:
         aggregate_id: str,
         metadata: dict[str, object],
     ) -> None:
-        self._session.add(
-            AuditEvent(
-                tenant_id=tenant_id,
-                actor_id=actor_id,
-                action=action,
-                aggregate_type="calendar_subscription",
-                aggregate_id=aggregate_id,
-                correlation_id=aggregate_id,
-                metadata_json=metadata,
-            )
+        append_audit(
+            self._session,
+            tenant_id=tenant_id,
+            actor_id=actor_id,
+            action=action,
+            aggregate_type="calendar_subscription",
+            aggregate_id=aggregate_id,
+            correlation_id=aggregate_id,
+            metadata_json=metadata,
         )
 
     def commit(self) -> None:

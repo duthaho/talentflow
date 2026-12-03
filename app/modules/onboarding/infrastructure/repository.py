@@ -9,7 +9,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-from app.modules.audit.persistence import AuditEvent
+from app.modules.audit.persistence import append_audit
 from app.modules.notifications.persistence import NotificationDelivery
 from app.modules.onboarding.application.ports import Claim
 from app.modules.onboarding.domain.policy import (
@@ -68,16 +68,15 @@ def add_steps(session, saga, now):
 
 
 def audit(session, saga, action, actor, correlation, metadata=None):
-    session.add(
-        AuditEvent(
-            tenant_id=saga.tenant_id,
-            actor_id=actor,
-            action=action,
-            aggregate_type="onboarding_saga",
-            aggregate_id=saga.id,
-            correlation_id=correlation,
-            metadata_json={"attempt": saga.attempt, **(metadata or {})},
-        )
+    append_audit(
+        session,
+        tenant_id=saga.tenant_id,
+        actor_id=actor,
+        action=action,
+        aggregate_type="onboarding_saga",
+        aggregate_id=saga.id,
+        correlation_id=correlation,
+        metadata_json={"attempt": saga.attempt, **(metadata or {})},
     )
 
 

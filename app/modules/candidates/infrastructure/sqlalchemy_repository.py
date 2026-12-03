@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
-from app.modules.audit.persistence import AuditEvent
+from app.modules.audit.persistence import append_audit
 from app.modules.candidates.application.ports import (
     CandidateDetail,
     CandidateListItem,
@@ -235,19 +235,18 @@ class SqlAlchemyAuditRecorder:
     def candidate_created(
         self, *, candidate: CandidateCase, actor_id: str, correlation_id: str
     ) -> None:
-        self._session.add(
-            AuditEvent(
-                tenant_id=candidate.tenant_id,
-                actor_id=actor_id,
-                action="candidate_case.created",
-                aggregate_type="candidate_case",
-                aggregate_id=candidate.id,
-                correlation_id=correlation_id,
-                metadata_json={
-                    "requisition_id": candidate.requisition_id,
-                    "stage": candidate.stage.value,
-                },
-            )
+        append_audit(
+            self._session,
+            tenant_id=candidate.tenant_id,
+            actor_id=actor_id,
+            action="candidate_case.created",
+            aggregate_type="candidate_case",
+            aggregate_id=candidate.id,
+            correlation_id=correlation_id,
+            metadata_json={
+                "requisition_id": candidate.requisition_id,
+                "stage": candidate.stage.value,
+            },
         )
 
     def candidate_stage_transitioned(
@@ -258,20 +257,19 @@ class SqlAlchemyAuditRecorder:
         actor_id: str,
         correlation_id: str,
     ) -> None:
-        self._session.add(
-            AuditEvent(
-                tenant_id=candidate.tenant_id,
-                actor_id=actor_id,
-                action="candidate_case.stage_transitioned",
-                aggregate_type="candidate_case",
-                aggregate_id=candidate.id,
-                correlation_id=correlation_id,
-                metadata_json={
-                    "from_stage": prior_stage,
-                    "to_stage": candidate.stage.value,
-                    "version": candidate.version,
-                },
-            )
+        append_audit(
+            self._session,
+            tenant_id=candidate.tenant_id,
+            actor_id=actor_id,
+            action="candidate_case.stage_transitioned",
+            aggregate_type="candidate_case",
+            aggregate_id=candidate.id,
+            correlation_id=correlation_id,
+            metadata_json={
+                "from_stage": prior_stage,
+                "to_stage": candidate.stage.value,
+                "version": candidate.version,
+            },
         )
 
 

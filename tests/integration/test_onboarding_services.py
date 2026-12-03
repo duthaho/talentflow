@@ -108,7 +108,7 @@ def test_real_provisioning_and_mail(process, services):
 def test_forged_actorid_cannot_redirect_real_onboarding_email(process, services):
     from sqlalchemy import delete
 
-    from app.modules.audit.persistence import AuditEvent
+    from app.modules.audit.infrastructure.chain import append_audit
     from app.modules.organization.persistence import Membership, Requisition, Tenant, User
 
     sessions, repo, _, _, now, original = process
@@ -124,7 +124,8 @@ def test_forged_actorid_cannot_redirect_real_onboarding_email(process, services)
         s.add(Tenant(id=other_tenant, name="Other", slug=other_tenant))
         s.flush()
         s.add(
-            AuditEvent(
+            append_audit(
+                s,
                 tenant_id=other_tenant,
                 actor_id="forged",
                 action="candidate_case.stage_transitioned",
@@ -137,7 +138,8 @@ def test_forged_actorid_cannot_redirect_real_onboarding_email(process, services)
         # Newer audit records for a different stage/case are not a hire source.
         for case, stage in ((original["subject"], "offer_approved"), (str(uuid4()), "hired")):
             s.add(
-                AuditEvent(
+                append_audit(
+                    s,
                     tenant_id=original["tenantid"],
                     actor_id="forged",
                     action="candidate_case.stage_transitioned",

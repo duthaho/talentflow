@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.attachments.application.ports import AttachmentStorage
 from app.modules.attachments.persistence import Attachment
-from app.modules.audit.persistence import AuditEvent
+from app.modules.audit.persistence import append_audit
 from app.modules.candidates.persistence import CandidateCase, CandidateConsent
 from app.modules.retention.application.retention import LegalHoldView, RetentionPolicy
 from app.modules.retention.persistence import CandidateLegalHold
@@ -136,7 +136,7 @@ class SqlAlchemyAuditRecorder:
         self._session = session
 
     def record(self, **kwargs: object) -> None:
-        self._session.add(AuditEvent(metadata_json=kwargs.pop("metadata"), **kwargs))
+        append_audit(self._session, metadata_json=kwargs.pop("metadata"), **kwargs)
 
 
 class SqlAlchemyUnitOfWork:
