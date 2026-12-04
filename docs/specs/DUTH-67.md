@@ -16,24 +16,24 @@ State of `main` at `ba71c5d`:
 - Unit and API tests run on SQLite. Postgres-backed integration tests are env-gated (`ONBOARDING_TEST_DATABASE_URL`, `DUTH59_TEST_POSTGRES_URL`), and CI runs them against a `postgres:17` service after `alembic upgrade head`.
 - In non-production, `create_app` runs `Base.metadata.create_all` at startup.
 
-## Proposed decisions (pending the requester)
+## Decisions from the requester (duthaho, on this issue, 2026-12-04)
 
-These defaults are proposed by Phương-CTO and asked on the issue. The spec is written against them. Each one is marked **(proposed)** until duthaho confirms or changes it.
+Phương-CTO proposed five defaults on the issue. duthaho accepted all five unchanged.
 
-1. **(proposed) Three login roles, least privilege.**
+1. **Three login roles, least privilege.**
    - `talentflow_migrator` owns the schema and runs Alembic and the seed. `NOSUPERUSER`, `BYPASSRLS`. It is never used by a long-running process.
    - `talentflow_app` is used by the API only. `NOSUPERUSER`, `NOBYPASSRLS`, not a table owner. It has DML on application tables and no DDL.
    - `talentflow_worker` is used by the background workers. `NOSUPERUSER`, `BYPASSRLS`, not a table owner, DML only. This is the "explicit bypass role" of AC2.
    - Every tenant-owned table has `ENABLE` **and** `FORCE ROW LEVEL SECURITY`, so even the owner is filtered unless it has `BYPASSRLS`.
    - The `postgres` superuser is only used by the container init script that creates the roles.
-2. **(proposed) Per-worker bypass, not per-message tenant context.** Workers keep reading across tenants (the outbox relay, webhook dispatcher and retention sweep are cross-tenant by nature). Running every worker per tenant is a larger redesign, so it is left as a follow-up.
-3. **(proposed) "Audited bypass" means four checkable things,** not a row in `audit_events` per query:
+2. **Per-worker bypass, not per-message tenant context.** Workers keep reading across tenants (the outbox relay, webhook dispatcher and retention sweep are cross-tenant by nature). Running every worker per tenant is a larger redesign, so it is left as a follow-up.
+3. **"Audited bypass" means four checkable things,** not a row in `audit_events` per query:
    - a single registry, `DatabaseRole` in `app/shared/database.py`, names which entry points may open a bypass engine;
    - an architecture test fails if anything under `app/api/` or the request path builds an engine from the worker or migrator URL;
    - every bypass engine sets `application_name=talentflow-<worker>` and logs one structured `db.bypass_engine_opened` event at startup;
    - Postgres in Compose runs with `log_connections=on`, so every bypass connection is in the database log with its role and application name.
-4. **(proposed) `tenants` and `users` stay without RLS in this issue.** They have no `tenant_id`. `users` is the identity directory shared across tenants. A membership-based policy on `users` is a follow-up and is listed as a residual risk.
-5. **(proposed) Performance budget.** The k6 harness only arrives in stage 9 (DUTH-76). This issue adds a repeatable benchmark script instead, with a **p95 regression budget of 10%** on the measured queries.
+4. **`tenants` and `users` stay without RLS in this issue.** They have no `tenant_id`. `users` is the identity directory shared across tenants. A membership-based policy on `users` is a follow-up and is listed as a residual risk.
+5. **Performance budget.** The k6 harness only arrives in stage 9 (DUTH-76). This issue adds a repeatable benchmark script instead, with a **p95 regression budget of 10%** on the measured queries.
 
 ## Goals
 
@@ -91,7 +91,7 @@ These defaults are proposed by Phương-CTO and asked on the issue. The spec is 
 
 ## Open questions
 
-- Confirm or change proposed decisions 1–5 above — owner: duthaho.
+None. Decisions 1–5 were accepted by duthaho on 2026-12-04.
 
 ## Rollout and rollback
 
