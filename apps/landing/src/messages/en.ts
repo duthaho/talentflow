@@ -212,7 +212,8 @@ export const en = {
     stack: ["Python 3.13", "FastAPI", "SQLAlchemy", "PostgreSQL", "Redis", "RabbitMQ", "Keycloak", "Next.js", "OpenTelemetry"],
   },
   footer: {
-    licence: "The source is public on GitHub. The repository has no licence file, so it is not open source and all rights are reserved.",
+    licence: "TalentFlow is open source under the Apache License 2.0.",
+    licenceLink: "Apache License 2.0",
     privacy: "No cookies, no tracking.",
     fonts: "Type: Instrument Serif and Hanken Grotesk (SIL OFL 1.1), self-hosted.",
   },
