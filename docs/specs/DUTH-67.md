@@ -104,4 +104,131 @@ None. Decisions 1–5 were accepted by duthaho on 2026-12-04.
 
 ## Plan
 
-(added at the `plan` step: design summary or link, test plan, threat model, sub-issues by stage)
+Inputs, all posted on DUTH-67 on 2026-12-04: Đông-SA (technical design), Hoàng-Security (threat model, blockers B1–B7), Diễm-QA (test plan). This section is the binding summary. The full tables live in those comments.
+
+### Design summary
+
+- **Roles: a bootstrap script, not Alembic.** `infra/postgres/bootstrap-roles.sql` is idempotent. It runs as the `postgres` superuser through `psql` with the passwords passed as psql variables. It runs `CREATE ROLE … IF NOT EXISTS` and then always `ALTER ROLE …`, so attribute drift is corrected on every run. It also revokes `CREATE` on `public` from `PUBLIC`.
+  - **Compose:** a one-shot `db-bootstrap` service runs it on every `up`, and `migrate` and `seed` wait for it. This replaces the "init script" wording under Rollout: `docker-entrypoint-initdb.d` runs only on an empty volume and would never fix drift.
+  - **CI:** runs the same file after checkout, twice, to prove it is idempotent.
+- **Grants: in the Alembic migration**, run as the migrator.
+  - The app and worker roles get only `SELECT, INSERT, UPDATE, DELETE` and `USAGE` on sequences. They never get `TRUNCATE`, `REFERENCES` or `TRIGGER`.
+  - `ALTER DEFAULT PRIVILEGES FOR ROLE talentflow_migrator` gives future tables the same narrow grant.
+  - Both runtime roles lose access to `alembic_version`.
+- **One URL per process (B3).**
+  - The shared `&runtime_environment` anchor in Compose is split.
+  - `api` gets only `DATABASE_URL`, which is the app role.
+  - Workers get only `WORKER_DATABASE_URL`.
+  - `migrate` and `seed` get only `MIGRATION_DATABASE_URL`. `migrations/env.py` and `scripts/seed_demo.py` read it.
+  - The API `Settings` class does not define the worker or migrator URL at all.
+  - `create_all` at startup runs only on SQLite.
+- **Table ownership: recreate the volume.** Đông-SA and Hoàng-Security both chose this; it closes the choice left open in Risks.
+  - A migration running as the migrator cannot reassign ownership away from the old `talentflow` superuser.
+  - No non-local database exists.
+  - The runbook says `docker compose down -v`, then up and seed.
+  - `db-bootstrap` fails fast with that instruction on an old volume. An old volume is one where it cannot log in as `postgres`, or where an object in `public` is not owned by `talentflow_migrator`.
+  - Backup and restore use `pg_restore --no-owner --role=talentflow_migrator`.
+- **Policy template, applied to all 29 tables.**
+  - `public.app_current_tenant()` returns `NULLIF(current_setting('app.tenant_id', true), '')`. It is an inlinable `STABLE` SQL function.
+  - Each table gets `ENABLE` and `FORCE ROW LEVEL SECURITY`, plus `CREATE POLICY tenant_isolation … FOR ALL TO talentflow_app USING (tenant_id = app_current_tenant()) WITH CHECK (same)`.
+  - The migration lists the tables explicitly; it does not import metadata. A guard test walks the metadata and requires a policy on every table that has `tenant_id`.
+- **Tenant context: `app/shared/tenant_context.py`, infrastructure only.**
+  - An `after_begin` listener on the API `sessionmaker` runs only on Postgres. It runs `SELECT set_config('app.tenant_id', :t, true)` with a bound parameter on every transaction. An empty `:t` means fail-closed.
+  - The only way to set the tenant is `bind_tenant(session, tenant_id)`. Grep or architecture tests forbid any other `set_config`/`SET app.` (B5, B6).
+  - **Reconciled with B7:** `resolve_actor` binds the *claimed* tenant only on its own short membership-check session. It sets `request.state.tenant_id` **only after the membership check succeeds**, from the validated `ActorContext`. The request session reads the tenant lazily from `request.state`, so a request without a verified actor runs with `''` and sees nothing. The tenant id is validated against the tenant-id format before it is bound.
+- **Pre-tenant paths.**
+  - **Careers:** `tenant_or_404` reads `tenants`, which has no RLS, then calls `bind_tenant`.
+  - **iCal feed:** calls `public.calendar_feed_tenant(p_token_hash text) RETURNS text` (`SECURITY DEFINER`, `SET search_path = pg_catalog, pg_temp`, owned by the migrator). It contains one schema-qualified static `SELECT` with `revoked_at IS NULL AND expires_at > now()`. `EXECUTE` is revoked from `PUBLIC` and granted only to `talentflow_app` (B4).
+  - After the lookup, the route binds the tenant and reads the subscription again under RLS. A `None` result returns 404.
+- **Bypass registry and signals.**
+  - `DatabaseRole` is a closed enum, and `build_session_factory` requires a role.
+  - Each worker engine sets `application_name=talentflow-<worker>` and logs `db.bypass_engine_opened {role, worker, application_name}` once, never the URL.
+  - Postgres runs with `log_connections=on`. ADR 014 states that the *role* is the audit identity and `application_name` is only a label.
+- **Startup guards.**
+  - The API refuses to start if `current_user` is a superuser (B2).
+  - It logs `db.app_role_bypasses_rls` as a warning and exports a gauge when the app role has `BYPASSRLS`. This makes the fast-rollback state visible without breaking it.
+  - The production settings validator rejects three things: a `DATABASE_URL` whose user is not the app role, placeholder passwords, and the same URL used for app and worker.
+- **Errors.** SQLSTATE `42501` maps to a generic 500 problem+json that does not echo the other tenant's id (AC2).
+- **Advisory lock on `audit_chain_heads`.** This was Đông-SA's open question. Hoàng-Security already rated it low and accepted it: only an attacker-chosen tenant could reach another tenant's lock key, and B7 rules that out. No extra guard. Recorded in ADR 014.
+
+### Threat model: merge blockers checked at `security_review`
+
+| # | Control | Proving test |
+|---|---|---|
+| B1 | The app and worker roles are `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION` and have no role memberships. They own nothing, have no `CREATE` on schemas, and have DML only, with no `TRUNCATE`. Default privileges cover new tables. | Postgres integration test on `pg_roles`, `pg_auth_members`, ownership and `has_*_privilege`. |
+| B2 | No runtime service, seed or CI test connects as a superuser. The volume guard is in place. The API refuses to start as a superuser. | A role smoke check per service in Compose and CI, plus a guard step that must exit 1. |
+| B3 | Env is split per service. The API has no bypass URL. | A pytest that parses both Compose files, plus the AC6 import test. |
+| B4 | The function pins `search_path`, schema-qualifies its names and grants `EXECUTE` only to the app role. | Integration test on `proconfig`, `prosecdef` and `has_function_privilege`. |
+| B5 | The context is transaction-local and set only in `after_begin`. | Reuse of one pooled connection (pool size 1, same backend PID), plus the grep test. |
+| B6 | The `set_config` value is bound as a parameter and its format is validated. | An injection-string unit test and a parameter-capture test. |
+| B7 | The request tenant comes only from the validated actor. | In header mode, `X-Tenant-Id: B` from a member of A gets 403, and statement capture shows no query with tenant B outside the membership check. |
+
+Accepted residual risks, recorded in ADR 014:
+- the worker bypass is broad (decision 2);
+- `users` has no RLS (decision 4);
+- SQL injection in the API could call `set_config`;
+- the advisory lock key is not covered by RLS.
+
+Follow-ups, not blocking: `log_connections` and the role split in the OpenTofu parameter group; RLS on `users`; per-tenant workers.
+
+### Test plan (Diễm-QA)
+
+- **Database setup:** Postgres 17 migrated with Alembic, never `create_all`. The bootstrap runs as the admin. Setup, seed and cleanup run as the migrator. API and isolation assertions use real `talentflow_app` connections, and worker assertions use real `talentflow_worker` connections. No test simulates a role through the superuser.
+- **Fixtures:** tenants A and B get sentinel rows in **every** tenant-owned table. A table found in the metadata without a fixture builder fails the suite; it does not pass vacuously.
+- **CI:** a required RLS suite in `quality-and-migrations` on every PR and push. It must be collected and must run with no skips. A missing URL, the wrong role or a SQLite fallback fails the job.
+  - Existing env-gated fixtures (`ONBOARDING_TEST_DATABASE_URL`, `DUTH59_TEST_POSTGRES_URL`, the audit fallback, webhook, publication and careers) are split. Setup uses the migrator URL and runtime uses the matching role.
+  - `verify_onboarding.sh`, container-smoke and the Compose E2E route each service to its role.
+- **Mapping from criteria to tests:**
+  - **Postgres integration:** AC1 (parametrized from metadata), AC2 (SQLSTATE `42501`, plus a test-only write fault through an API endpoint), AC3 (pool of size 1, same backend PID), AC4a (`append_audit`, `FOR UPDATE`, explicit `ON CONFLICT` against B, `audit_verify` through the worker role).
+  - **API integration:** AC4 (JWT and header modes, a non-member gets 403, the JWT tenant wins over the header) and AC5 (careers per slug, iCal valid/unknown/revoked/expired, function grants).
+  - **Architecture and integration:** AC6.
+  - **Migration test in a disposable database:** AC7 (up, inspect, seed, down, re-up; expand-only diff; fresh-volume path).
+  - **Playwright:** AC9 (the existing `hiring-e2e` job, with roles routed per service).
+  - **Docs review plus a restore drill:** AC10.
+- **AC8 benchmark:** this is not part of per-PR CI.
+  - `uv run python scripts/bench_rls.py` runs on an isolated Postgres 17 before acceptance, and again when policies or indexes change.
+  - Results are first validated as equal between the two runs.
+  - Warm-up runs separately, the run order alternates, and there are 200 measured runs per query per role.
+  - p95 delta ≤ 10% for each of the five reads.
+  - The results doc records `EXPLAIN (ANALYZE, BUFFERS)` output and the environment.
+  - A CI job that can be dispatched manually may reproduce it. A result above 10% blocks acceptance; the fix is not to rerun until it passes.
+
+### Sub-issues by stage
+
+Both slices are for Quốc-BE. Each goes through `code_review → security_review (Hoàng-Security, B1–B7) → qa (Diễm-QA)`. They run serially, and each branches from the latest `main`.
+
+**Stage 1: DUTH-67A "Least-privilege Postgres roles and audited worker bypass"** (`todo`)
+- **Goal:** the API, workers, migrations, seed and CI each connect as their own non-superuser role, and every bypass is registered and logged. RLS is not enabled yet, so behaviour does not change.
+- **Scope:**
+  - the bootstrap script and the `db-bootstrap` service;
+  - Postgres runs as the `postgres` superuser, with `log_connections`;
+  - the env split and the three URL settings;
+  - the grants migration with default privileges;
+  - the `DatabaseRole` registry, worker `application_name` and `db.bypass_engine_opened`;
+  - the startup and production-settings guards;
+  - the volume guard and the runbook (recreate the volume, `pg_restore --no-owner`);
+  - the CI role routing and the fixture split;
+  - `create_all` only on SQLite.
+- **Acceptance:**
+  - spec AC6 and AC9, and the grants and role part of AC7;
+  - B1, B2 and B3;
+  - the existing suite and the Playwright E2E stay green, with the API running as `talentflow_app`.
+- **Depends on:** nothing. It is the first stage.
+
+**Stage 2: DUTH-67B "Row-level security policies and per-transaction tenant context"** (`backlog`)
+- **Goal:** queries on the app role see only the request's tenant, even without the application predicate.
+- **Scope:**
+  - `app_current_tenant()` and the policies on all 29 tables;
+  - `tenant_context.py` (the `after_begin` listener, `bind_tenant`) and the B7-safe wiring in `resolve_actor`;
+  - the careers and iCal paths and `calendar_feed_tenant`;
+  - the `42501` → 500 mapping;
+  - the isolation suite and the metadata guard test;
+  - `scripts/bench_rls.py` and `docs/performance/DUTH-67-rls.md`;
+  - ADR 014, the README catalog row and `docs/architecture.md`.
+- **Acceptance:**
+  - spec AC1–AC5, AC4a and AC8, the policies part of AC7, and AC10;
+  - B4, B5, B6 and B7;
+  - `alembic downgrade -1` removes the policies and the function.
+- **Depends on:** DUTH-67A merged, because the policies target `talentflow_app` and the tests need real role connections.
+
+After DUTH-67B merges, DUTH-68 (PII encryption) can start. It builds on `tenant_context.py`.
