@@ -45,11 +45,13 @@ describe("copy (AC7, AC8)", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("never calls TalentFlow open source and makes no unverifiable claims", () => {
+  it("states open source only as the Apache-2.0 licence and makes no unverifiable claims", () => {
     const copy = strings(en).join("\n");
     for (const line of copy.split("\n")) {
-      if (/open[- ]source/i.test(line)) expect(line).toMatch(/^Open-source stack$|is not open source/);
+      if (/open[- ]source/i.test(line)) expect(line).toMatch(/^Open-source stack$|^TalentFlow is open source under the Apache License 2\.0\.$/);
     }
+    expect(copy).not.toMatch(/not open source|all rights reserved|no licen[cs]e/i);
+    expect(en.footer.fonts).toMatch(/SIL OFL 1\.1/);
     expect(copy).not.toMatch(/trusted by|customers|testimonial|\d[\d,]*\+ (teams|companies)|G2|Capterra|award/i);
   });
 

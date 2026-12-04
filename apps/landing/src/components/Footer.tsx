@@ -1,5 +1,5 @@
 import { messages as m } from "@/messages";
-import { AUTHOR_URL, REPO_URL } from "@/site";
+import { AUTHOR_URL, LICENSE_URL, REPO_URL } from "@/site";
 
 import { Word } from "./Wordmark";
 
@@ -13,6 +13,9 @@ export function Footer() {
       <ul className="colophon__links">
         <li>
           <a href={REPO_URL}>{m.builtBy.repo}</a>
+        </li>
+        <li>
+          <a href={LICENSE_URL}>{m.footer.licenceLink}</a>
         </li>
         <li>
           <a href={AUTHOR_URL}>{m.builtBy.profile}</a>
