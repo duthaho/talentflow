@@ -29,7 +29,7 @@ Start with the [project README](../README.md) for what TalentFlow is, the quick 
 | [011](adr/011-onboarding-process-manager.md) | Persisted onboarding process manager | Accepted |
 | [012](adr/012-static-marketing-site.md) | Static marketing site on Cloudflare Workers static assets, hash-only CSP, generated demo rules | Accepted |
 | [013](adr/013-tamper-evident-audit-chain.md) | Per-tenant tamper-evident audit chains | Accepted |
-| [014](adr/014-postgresql-19-upgrade.md) | PostgreSQL 19: wait for 19.1 and RDS GA, then upgrade via a PG17/PG19 CI matrix | Proposed |
+| [014](adr/014-postgresql-19-upgrade.md) | PostgreSQL 19: wait for 19.1, then upgrade via a PG17/PG19 CI matrix | Proposed |
 
 New ADRs use the next number (015), the same header fields (status, date, issue) and sections (context, decision, consequences, rejected alternatives, revisit when). An ADR that is replaced gets the status `Superseded by ADR NNN` and is otherwise left unchanged.
 

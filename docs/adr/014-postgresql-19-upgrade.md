@@ -9,9 +9,9 @@ Issue: DUTH-143.
 PostgreSQL 19.0 was released on 2026-11-19
 ([release notes](https://www.postgresql.org/docs/release/19.0/), E.1.1).
 TalentFlow runs `postgres:17.12-alpine` in `docker-compose.yml` and in both
-PostgreSQL service containers in `.github/workflows/ci.yml`. The OpenTofu
-foundation (`infra/opentofu`) does not provision RDS yet, so there is no
-production database to upgrade.
+PostgreSQL service containers in `.github/workflows/ci.yml`. Under ADR-003 the
+target runtime is local only (Docker Compose, no cloud provisioning), so the
+Compose stack and CI are the only PostgreSQL deployments this ADR governs.
 
 This ADR decides whether and when to move to PG19. It is based on the official
 release notes and the repository at commit `52e6e5d`. It does not rely on the
@@ -56,7 +56,7 @@ logical subscription, extension or Postgres exporter in the repository.
 | Warning after successful MD5 authentication, `md5_password_warnings` (E.1.2) | No | No `pg_hba`, `POSTGRES_HOST_AUTH_METHOD` or `password_encryption` override in compose or CI. The official image defaults to SCRAM, confirmed in the spike. Keycloak runs `start-dev` without `KC_DB`, so it uses its embedded dev-file store and never connects to PostgreSQL. |
 | RADIUS support removed (E.1.2) | No | Not used. |
 | JIT disabled by default (E.1.2) | No (neutral) | No `jit` setting anywhere. The workload is short OLTP queries, where JIT rarely pays off. |
-| `io_workers` removed, replaced by `io_min_workers`, `io_max_workers`, `io_worker_idle_timeout`, `io_worker_launch_interval` (E.1.2, E.1.3.1.2) | No | No server configuration file or `command:` override. There is no RDS parameter group in OpenTofu. Any future parameter group must use the new names. |
+| `io_workers` removed, replaced by `io_min_workers`, `io_max_workers`, `io_worker_idle_timeout`, `io_worker_launch_interval` (E.1.2, E.1.3.1.2) | No | No server configuration file or `command:` override in compose or CI. |
 | Default TOAST compression `pglz` → `lz4` (E.1.3.1.2, not a migration item) | No | Affects only newly written values. It is storage-only: the audit chain (ADR-013) hashes logical values, so its hashes do not change. The official image is built with lz4. |
 | `max_locks_per_transaction` default 64 → 128 (E.1.2) | No | Not set anywhere. |
 | `standard_conforming_strings` forced `on`; pre-19 dumps made with it `off` will not load (E.1.2) | No (runbook note) | The setting is never turned off. `docs/runbooks/backup-restore.md` says to use `pg_dump` 17 from the host. After an upgrade it must say "a `pg_dump` at least as new as the server". |
@@ -124,48 +124,49 @@ nothing needs to be raised on DUTH-67 now.
   Performance, not under Migration.
 - "`WAIT FOR LSN`": the release notes call it the `WAIT` command. The
   `WAIT FOR LSN` syntax comes from the PG19 reference page (`\h WAIT`).
-- AWS: the RDS release-notes page lists PostgreSQL 19 only in the RDS
-  Database Preview Environment (19.0, RC1, betas). The newest GA major on RDS
-  is 18 (18.7), as of 2026-12-05.
+- The triage note said RDS does not offer PG19 yet. That is true (as of
+  2026-12-05 the RDS release notes list 19 only in the Preview environment),
+  but it does not bear on this decision: ADR-003 removed the cloud target.
 
-## Options
+## Rejected options
 
 1. **Upgrade now** (compose and CI to 19.0). The breaking-change cost is low,
-   but nothing needs a PG19 feature yet. 19.0 is a .0 release two weeks old,
-   and the production target (RDS) does not offer it. Local would run a major
-   version production cannot run, which defeats the "same engine locally"
-   rationale of ADR-003. Rejected.
-2. **Wait for 19.x, then upgrade in stages.** Wait for 19.1 (next scheduled
-   minor release: 2027-02-11, [roadmap](https://www.postgresql.org/developer/roadmap/))
-   and test 17 and 19 side by side in CI. Move local to 19 when RDS offers
-   19 GA, or when RDS is provisioned, whichever is later. **Chosen.**
-3. **Do not upgrade / stay on 17.** PG17 is supported until November 2029,
+   but nothing needs a PG19 feature yet, and 19.0 is a `.0` release two weeks
+   old. The Docker volume layout change (above) means every developer pays a
+   dump/restore; paying it on 19.0 and again for any early-minor fix gains
+   nothing. Rejected.
+2. **Do not upgrade / stay on 17.** PG17 is supported until November 2029,
    but that gives up `REPACK (CONCURRENTLY)` and `ON CONFLICT DO SELECT`,
    which fit the outbox and idempotency patterns. Rejected.
-4. **Go to 18 instead.** 18 is GA on RDS today, but none of the features above
-   is in 18. It would mean two data-directory migrations (17 → 18 → 19)
-   within a year. Rejected unless RDS is provisioned before 19 reaches GA on
-   RDS; then provision RDS on 18 and keep this plan for 18 → 19.
+3. **Go to 18 instead.** None of the features above is in 18, it already
+   carries the same Docker volume layout change, and it would mean two
+   data-directory migrations (17 → 18 → 19) within a year. Rejected.
+
+Chosen: wait for 19.1 (next scheduled minor release: 2027-02-11,
+[roadmap](https://www.postgresql.org/developer/roadmap/)), then upgrade in
+stages with 17 and 19 side by side in CI.
 
 ## Decision
 
 **Wait for 19.x.** Do not change any runtime, compose, CI or infrastructure
 configuration in DUTH-143.
 
-Start the upgrade when **both** hold:
-
-- PostgreSQL 19.1 or later is released and the Docker official image is
-  published for it.
-- Amazon RDS for PostgreSQL lists 19 as GA, not preview. If RDS is still not
-  provisioned at that point, this condition is satisfied by default.
+Start the upgrade when PostgreSQL 19.1 or later is released and the image
+the stack uses is published for it: `postgres:19.x-alpine` today, or
+`pgvector/pgvector:pg19` if ADR-003's pgvector image has landed by then.
 
 Until then, PG17 stays the single supported version. New code must not use
 PG19-only syntax.
 
-## Migration plan (when the triggers hold)
+## Migration plan (when the trigger holds)
 
 Expand/contract applied to the database engine: first support both versions,
 then move the default, then drop the old one.
+
+Image note: ADR-003 plans `pgvector/pgvector` (`pg17` tags) as the PostgreSQL
+image for stage 8. If that lands first, steps 1 and 2 target
+`pgvector/pgvector:pg19` instead of `postgres:19.x-alpine`; it is built on the
+official image, so the volume-layout change applies the same way.
 
 1. **Expand — CI matrix.** Run the `python` job (Alembic upgrade, `alembic
    current`, pytest) against `postgres:17.x-alpine` and `postgres:19.x-alpine`.
@@ -179,10 +180,6 @@ then move the default, then drop the old one.
    move to 19. The CI matrix keeps 17 for one release cycle.
 3. **Contract.** Drop 17 from the CI matrix. Only after that may PG19-only
    SQL (`ON CONFLICT DO SELECT`, `REPACK`) ship.
-4. **Production (separate, when RDS exists).** Choose the RDS engine version
-   at provisioning, with a parameter group that uses the PG19 `io_*` names. Do
-   not set `md5` or `password_encryption`. RDS major upgrades are covered by
-   the RDS issue, not here.
 
 Rollback: step 1 has nothing to roll back. For step 2, revert the compose
 change and restore the PG17 dump taken before the switch. Step 3 is reversed
@@ -225,8 +222,9 @@ Sliced by behaviour, in order. Each one merges and verifies on its own.
 
 ## Revisit when
 
-- PostgreSQL 19.1 ships (expected 2027-02-11) or RDS announces PG19 GA. Check
-  the triggers.
-- RDS gets provisioned before PG19 is GA on RDS. Re-evaluate option 4.
+- PostgreSQL 19.1 ships (expected 2027-02-11). Start the migration plan.
+- A cloud deploy is decided again (ADR-003 revisit). Check managed PG19
+  availability (RDS listed 19 as preview only on 2026-12-05) and add the
+  managed-database step; a parameter group must use the PG19 `io_*` names.
 - A read replica is planned. Adopt `WAIT FOR LSN` for read-your-writes.
 - A PG19 minor release notes a regression in `REPACK` or `ON CONFLICT`.
