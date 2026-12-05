@@ -1,5 +1,5 @@
 from app.modules.notifications.application.email_delivery import EmailDeliverySender
-from app.shared.database import build_session_factory
+from app.shared.database import DatabaseRole, DatabaseWorker, build_session_factory
 from app.shared.models import Base, NotificationDelivery, OutboxEvent, Tenant, User
 
 
@@ -12,7 +12,9 @@ class FakeAdapter:
 
 
 def test_email_delivery_sender_maps_offer_decision_for_recipient() -> None:
-    sessions = build_session_factory("sqlite://")
+    sessions = build_session_factory(
+        "sqlite://", role=DatabaseRole.WORKER, worker=DatabaseWorker.NOTIFICATION
+    )
     engine = sessions.kw["bind"]
     Base.metadata.create_all(engine)
     with sessions() as session:

@@ -7,11 +7,12 @@ from app.modules.notifications.application.email_delivery import EmailAdapter, E
 from app.modules.notifications.application.event_consumer import NotificationConsumer
 from app.modules.notifications.infrastructure.sendgrid_email import SendGridEmailAdapter
 from app.modules.notifications.infrastructure.smtp_email import SmtpEmailAdapter
-from app.shared.database import build_session_factory
+from app.shared.database import DatabaseRole, DatabaseWorker, build_session_factory
 from app.shared.observability import configure_logging, configure_telemetry
 from app.shared.rabbitmq import RabbitBroker
-from app.shared.settings import Settings, settings
+from app.shared.settings import Settings
 from app.shared.worker_runtime import WorkerLoop
+from app.shared.worker_settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +36,9 @@ def main() -> None:
     configure_telemetry(settings)
     configure_logging()
     adapter = build_email_adapter(settings)
-    sessions = build_session_factory(settings.database_url)
+    sessions = build_session_factory(
+        settings.database_url, role=DatabaseRole.WORKER, worker=DatabaseWorker.NOTIFICATION
+    )
     broker = RabbitBroker(settings.rabbitmq_url.get_secret_value())
     consumer = NotificationConsumer(sessions, broker)
     worker = DeliveryWorker(

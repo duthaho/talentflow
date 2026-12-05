@@ -24,7 +24,7 @@ from app.api.webhook_router import commands as webhook_commands
 from app.api.webhook_router import router as webhook_router
 from app.modules.feature_flags.infrastructure.openfeature import OpenFeatureFlags
 from app.modules.identity.infrastructure.jwt_validator import HttpJwksProvider, JwtValidator
-from app.shared.database import Base, build_engine
+from app.shared.database import Base, build_engine, check_app_role
 from app.shared.observability import configure_logging, configure_telemetry, instrument_app
 from app.shared.problem_details import install_problem_details_handlers
 from app.shared.rate_limit import (
@@ -32,12 +32,12 @@ from app.shared.rate_limit import (
     RedisFixedWindowRateLimiter,
     install_rate_limit_middleware,
 )
-from app.shared.settings import Settings, settings
+from app.shared.settings import Settings
 from app.shared.system_users import ensure_system_users
 
 
 def create_app(database_url: str | None = None, app_settings: Settings | None = None) -> FastAPI:
-    runtime_settings = app_settings or settings
+    runtime_settings = app_settings or Settings()
     configure_telemetry(runtime_settings)
     configure_logging()
     engine = build_engine(database_url or runtime_settings.database_url)
@@ -50,7 +50,12 @@ def create_app(database_url: str | None = None, app_settings: Settings | None = 
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        if runtime_settings.app_env != "production":
+        try:
+            check_app_role(engine)
+        except Exception:
+            engine.dispose()
+            raise
+        if engine.dialect.name == "sqlite":
             Base.metadata.create_all(engine)
             with session_factory() as session:
                 ensure_system_users(session)

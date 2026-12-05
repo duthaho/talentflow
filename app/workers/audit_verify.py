@@ -8,15 +8,19 @@ from sqlalchemy.orm import Session
 import app.shared.models  # noqa: F401
 from app.modules.audit.infrastructure.chain import verify_tenant
 from app.modules.audit.infrastructure.models import AuditChainHead, AuditEvent
-from app.shared.database import build_engine
-from app.shared.settings import settings
+from app.shared.database import DatabaseRole, DatabaseWorker, build_engine
+from app.shared.observability import configure_logging
+from app.shared.worker_settings import settings
 
 
 def main(argv=None):
+    configure_logging()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tenant", help="Verify only this tenant ID")
     args = parser.parse_args(argv)
-    engine = build_engine(settings.database_url)
+    engine = build_engine(
+        settings.database_url, role=DatabaseRole.WORKER, worker=DatabaseWorker.AUDIT_VERIFY
+    )
     broken = False
     try:
         # All row/head reads must see the same snapshot during concurrent appends.

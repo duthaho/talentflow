@@ -7,7 +7,7 @@ from threading import Barrier
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, inspect, select, text
+from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 
 from app.modules.audit.persistence import AuditEvent
@@ -18,19 +18,26 @@ from app.modules.organization.infrastructure.sqlalchemy_repository import (
     SqlAlchemyOrganizationRepository,
     SqlAlchemyUnitOfWork,
 )
+from tests.postgres import isolated_schema
+
+
+@pytest.fixture
+def publication_database():
+    with isolated_schema(os.environ["PUBLICATION_TEST_DATABASE_URL"]) as pair:
+        yield pair
 
 
 @pytest.mark.skipif(
     not os.environ.get("PUBLICATION_TEST_DATABASE_URL"),
     reason="Requires a disposable publication test database",
 )
-def test_postgres_migration_and_concurrent_publication(monkeypatch):
-    url = os.environ["PUBLICATION_TEST_DATABASE_URL"]
-    monkeypatch.setenv("DATABASE_URL", url)
+def test_postgres_migration_and_concurrent_publication(monkeypatch, publication_database):
+    setup, runtime = publication_database
+    monkeypatch.setenv("MIGRATION_DATABASE_URL", setup.url.render_as_string(hide_password=False))
     config = Config()
     config.set_main_option("script_location", "migrations")
     command.upgrade(config, "d59a001")
-    engine = create_engine(url)
+    engine = setup
     with engine.begin() as connection:
         connection.execute(
             text(
@@ -60,7 +67,7 @@ def test_postgres_migration_and_concurrent_publication(monkeypatch):
     barrier = Barrier(2)
 
     def publish():
-        with Session(engine) as session:
+        with Session(runtime) as session:
             handler = SetRequisitionPublicationHandler(
                 SqlAlchemyOrganizationRepository(session), SqlAlchemyUnitOfWork(session)
             )
@@ -76,7 +83,7 @@ def test_postgres_migration_and_concurrent_publication(monkeypatch):
     with ThreadPoolExecutor(max_workers=2) as executor:
         first, second = executor.map(lambda _: publish(), range(2))
     assert first.published and first.published_at == second.published_at
-    with Session(engine) as session:
+    with Session(runtime) as session:
         assert (
             len(
                 session.scalars(
@@ -96,4 +103,3 @@ def test_postgres_migration_and_concurrent_publication(monkeypatch):
             == "Engineer"
         )
     command.upgrade(config, "head")
-    engine.dispose()
