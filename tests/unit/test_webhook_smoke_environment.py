@@ -28,6 +28,7 @@ def test_container_smoke_generates_and_forwards_a_valid_production_keyring(tmp_p
     assert completed.stdout.startswith("::add-mask::"), "Mask the random key before forwarding it"
     config = Settings(
         _env_file=None,
+        key_service_backend="openbao",
         **{name.lower(): value for name, value in {**job["env"], **variables}.items()},
     )
     assert config.webhook_secret_active_key_id == "ci"

@@ -13,6 +13,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  pii-openbao:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17.12-alpine
+        env:
+          POSTGRES_DB: talentflow
+          POSTGRES_USER: talentflow
+          POSTGRES_PASSWORD: ci-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U talentflow -d talentflow"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: '3.13'
+          enable-cache: true
+      - run: uv sync --all-groups --frozen
+      - name: Bootstrap persistent OpenBao and run mandatory acceptance tests
+        run: bash scripts/verify_pii_openbao.sh
+
   workflow-security:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

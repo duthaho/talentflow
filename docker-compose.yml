@@ -1,4 +1,35 @@
 services:
+  openbao:
+    image: openbao/openbao:2.4.1@sha256:597f62847dd382382056a1d6704d50465908c2040038c4611832a23269a67112
+    command: ["server", "-config=/openbao/config/bao.hcl"]
+    environment:
+      BAO_ADDR: http://127.0.0.1:8200
+    volumes:
+      - ./infra/openbao/bao.hcl:/openbao/config/bao.hcl:ro
+      - openbao_data:/openbao/file
+      - openbao_audit:/openbao/logs
+    healthcheck:
+      test: ["CMD", "bao", "status"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    ports:
+      - "127.0.0.1:${OPENBAO_PORT:-8200}:8200"
+
+  openbao-init:
+    image: openbao/openbao:2.4.1@sha256:597f62847dd382382056a1d6704d50465908c2040038c4611832a23269a67112
+    entrypoint: ["sh", "/bootstrap.sh"]
+    environment:
+      BAO_ADDR: http://openbao:8200
+    volumes:
+      - ./infra/openbao/bootstrap.sh:/bootstrap.sh:ro
+      - openbao_init:/init
+      - openbao_credentials:/credentials
+    depends_on:
+      openbao:
+        condition: service_started
+    restart: "no"
+
   postgres:
     image: postgres:17.12-alpine
     environment:
@@ -237,10 +268,36 @@ services:
     restart: "no"
 
   api:
+    ulimits:
+      core: 0
     networks: [default, webhook-demo]
     build: .
-    environment: *runtime_environment
+    environment:
+      <<: *runtime_environment
+      KEY_SERVICE_BACKEND: openbao
+      OPENBAO_ADDR: http://openbao:8200
+      OPENBAO_ROLE_ID_FILE: /run/openbao/role_id
+      OPENBAO_SECRET_ID_FILE: /run/openbao/secret_id
+      OPENBAO_PROVISION_ROLE_ID_FILE: /run/provision/role_id
+      OPENBAO_PROVISION_SECRET_ID_FILE: /run/provision/secret_id
+    volumes:
+      - type: volume
+        source: openbao_credentials
+        target: /run/openbao
+        read_only: true
+        volume:
+          subpath: tf-api
+      - type: volume
+        source: openbao_credentials
+        target: /run/provision
+        read_only: true
+        volume:
+          subpath: tf-key-provision
     depends_on:
+      openbao-init:
+        condition: service_completed_successfully
+      openbao:
+        condition: service_healthy
       flagd:
         condition: service_started
       migrate:
@@ -276,6 +333,8 @@ services:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
 
   outbox-relay:
+    ulimits:
+      core: 0
     build: .
     command: ["python", "-m", "app.modules.notifications.application.run_outbox_publisher"]
     environment:
@@ -296,13 +355,30 @@ services:
       retries: 6
 
   notification-worker:
+    ulimits:
+      core: 0
     build: .
     command: ["python", "-m", "app.modules.notifications.application.run_email_worker"]
+    volumes:
+      - type: volume
+        source: openbao_credentials
+        target: /run/openbao
+        read_only: true
+        volume:
+          subpath: tf-notification
     environment:
       <<: *runtime_environment
+      KEY_SERVICE_BACKEND: openbao
+      OPENBAO_ADDR: http://openbao:8200
+      OPENBAO_ROLE_ID_FILE: /run/openbao/role_id
+      OPENBAO_SECRET_ID_FILE: /run/openbao/secret_id
       OTEL_SERVICE_NAME: talentflow-notification-worker
       WORKER_MAX_BACKOFF_SECONDS: 5
     depends_on:
+      openbao-init:
+        condition: service_completed_successfully
+      openbao:
+        condition: service_healthy
       migrate:
         condition: service_completed_successfully
       mailpit:
@@ -318,6 +394,8 @@ services:
       retries: 6
 
   webhook-worker:
+    ulimits:
+      core: 0
     build: .
     command: ["python", "-m", "app.workers.webhooks"]
     environment:
@@ -350,10 +428,23 @@ services:
     restart: unless-stopped
 
   onboarding-worker:
+    ulimits:
+      core: 0
     build: .
     command: ["python", "-m", "app.workers.onboarding"]
+    volumes:
+      - type: volume
+        source: openbao_credentials
+        target: /run/openbao
+        read_only: true
+        volume:
+          subpath: tf-onboarding
     environment:
       <<: *runtime_environment
+      KEY_SERVICE_BACKEND: openbao
+      OPENBAO_ADDR: http://openbao:8200
+      OPENBAO_ROLE_ID_FILE: /run/openbao/role_id
+      OPENBAO_SECRET_ID_FILE: /run/openbao/secret_id
       OTEL_SERVICE_NAME: talentflow-onboarding-worker
       WORKER_MAX_BACKOFF_SECONDS: 5
       KEYCLOAK_ADMIN_URL: http://keycloak:8080
@@ -364,6 +455,10 @@ services:
       HRIS_STUB_TOKEN: ${HRIS_STUB_TOKEN:-dev-hris-stub-token}
       ONBOARDING_FAULT_INJECTION: ${ONBOARDING_FAULT_INJECTION:-}
     depends_on:
+      openbao-init:
+        condition: service_completed_successfully
+      openbao:
+        condition: service_healthy
       migrate:
         condition: service_completed_successfully
       rabbitmq:
@@ -394,6 +489,8 @@ services:
       retries: 20
 
   retention-worker:
+    ulimits:
+      core: 0
     build: .
     command: ["python", "-m", "app.workers.retention"]
     environment:
@@ -431,6 +528,10 @@ services:
         condition: service_healthy
 
 volumes:
+  openbao_data:
+  openbao_audit:
+  openbao_init:
+  openbao_credentials:
   rabbitmq_data:
   postgres_data:
   seaweedfs_data:

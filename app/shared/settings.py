@@ -11,6 +11,12 @@ class Settings(BaseSettings):
 
     app_env: Literal["development", "test", "production"] = "development"
     auth_mode: Literal["development_headers", "oidc_jwt"] = "development_headers"
+    key_service_backend: Literal["openbao", "memory"] = "openbao"
+    openbao_addr: str = "http://openbao:8200"
+    openbao_transit_mount: str = "transit"
+    openbao_timeout_seconds: float = Field(default=2, gt=0, le=2)
+    pii_blind_index_key_version: int = Field(default=1, ge=1)
+    pii_rewrap_grace_seconds: int = Field(default=60, ge=0)
     database_url: str = Field(default="sqlite:///talentflow.db", repr=False)
     cors_allowed_origins: str = ""
     oidc_issuer: str = ""
@@ -85,6 +91,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_runtime_configuration(self) -> "Settings":
+        if self.app_env == "production" and self.key_service_backend == "memory":
+            raise ValueError("Production forbids the memory key service")
         if self.feature_flags_provider == "file" and not self.flagd_offline_flag_source_path:
             raise ValueError("File flags require FLAGD_OFFLINE_FLAG_SOURCE_PATH")
         if self.app_env == "production":

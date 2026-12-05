@@ -32,6 +32,7 @@ PROBLEM_TYPES = frozenset(
         "conflict",
         "internal-error",
         "service-unavailable",
+        "key-service-unavailable",
     }
 )
 
@@ -72,6 +73,18 @@ def problem_type(slug: str) -> str:
 
 
 def install_problem_details_handlers(app: FastAPI) -> None:
+    from app.shared.crypto.ports import KeyServiceUnavailable
+
+    @app.exception_handler(KeyServiceUnavailable)
+    async def key_service_exception_handler(request: Request, _: KeyServiceUnavailable):
+        return problem_response(
+            request,
+            status=503,
+            detail="Key service is unavailable",
+            type_uri=problem_type("key-service-unavailable"),
+            headers={"Retry-After": "5"},
+        )
+
     @app.exception_handler(HTTPException)
     @app.exception_handler(StarletteHTTPException)
     async def http_exception_handler(

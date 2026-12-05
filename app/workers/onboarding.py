@@ -10,6 +10,7 @@ from app.modules.onboarding.infrastructure.consumer import OnboardingConsumer
 from app.modules.onboarding.infrastructure.faults import FaultInjectingDirectory, FaultInjectingHris
 from app.modules.onboarding.infrastructure.repository import SqlAlchemySagaRepository
 from app.modules.onboarding.infrastructure.settings import OnboardingSettings
+from app.shared.crypto.factory import build_key_service
 from app.shared.database import build_session_factory
 from app.shared.observability import configure_logging, configure_telemetry
 from app.shared.rabbitmq import RabbitBroker
@@ -25,6 +26,7 @@ def main():
     from app.modules.onboarding.infrastructure.metrics import refresh_running
 
     sessions = build_session_factory(settings.database_url)
+    key_service = build_key_service(settings)
     broker = RabbitBroker(
         settings.rabbitmq_url.get_secret_value(),
         consumer="onboarding",
@@ -59,10 +61,12 @@ def main():
             max_backoff_seconds=settings.worker_max_backoff_seconds,
             grace_seconds=settings.worker_shutdown_grace_seconds,
             probe_port=8005,
+            key_service_check=key_service.ping,
         )
         loop.run()
     finally:
         flags.close()
+        key_service.close()
         broker.close()
         sessions.kw["bind"].dispose()
 
