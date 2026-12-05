@@ -1,12 +1,14 @@
 from datetime import UTC, datetime, timedelta
 
 from app.modules.notifications.application.delivery_worker import DeliveryWorker
-from app.shared.database import build_session_factory
+from app.shared.database import DatabaseRole, DatabaseWorker, build_session_factory
 from app.shared.models import Base, NotificationDelivery, OutboxEvent, Tenant, User
 
 
 def test_failed_delivery_retries_then_dead_letters() -> None:
-    sessions = build_session_factory("sqlite://")
+    sessions = build_session_factory(
+        "sqlite://", role=DatabaseRole.WORKER, worker=DatabaseWorker.NOTIFICATION
+    )
     engine = sessions.kw["bind"]
     Base.metadata.create_all(engine)
     with sessions() as session:
@@ -40,7 +42,9 @@ def test_failed_delivery_retries_then_dead_letters() -> None:
 
 
 def test_expired_processing_lease_is_reclaimed_once() -> None:
-    sessions = build_session_factory("sqlite://")
+    sessions = build_session_factory(
+        "sqlite://", role=DatabaseRole.WORKER, worker=DatabaseWorker.NOTIFICATION
+    )
     engine = sessions.kw["bind"]
     Base.metadata.create_all(engine)
     with sessions() as session:
@@ -80,7 +84,9 @@ def test_expired_processing_lease_is_reclaimed_once() -> None:
 
 
 def test_shutdown_releases_the_current_worker_lease() -> None:
-    sessions = build_session_factory("sqlite://")
+    sessions = build_session_factory(
+        "sqlite://", role=DatabaseRole.WORKER, worker=DatabaseWorker.NOTIFICATION
+    )
     engine = sessions.kw["bind"]
     Base.metadata.create_all(engine)
     with sessions() as session:
@@ -117,7 +123,9 @@ def test_shutdown_releases_the_current_worker_lease() -> None:
 
 
 def test_delivery_stops_claiming_work_after_shutdown_request() -> None:
-    sessions = build_session_factory("sqlite://")
+    sessions = build_session_factory(
+        "sqlite://", role=DatabaseRole.WORKER, worker=DatabaseWorker.NOTIFICATION
+    )
     engine = sessions.kw["bind"]
     Base.metadata.create_all(engine)
     with sessions() as session:

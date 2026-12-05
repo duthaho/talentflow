@@ -25,13 +25,15 @@ from app.modules.webhooks.infrastructure.models import (
     Subscription,
 )
 from app.modules.webhooks.infrastructure.worker import WebhookWorker, retry_seconds
-from app.shared.database import Base, build_session_factory
+from app.shared.database import Base, DatabaseRole, DatabaseWorker, build_session_factory
 from app.shared.settings import Settings
 
 
 @pytest.fixture
 def storage(feature_flags):
-    sessions = build_session_factory("sqlite://")
+    sessions = build_session_factory(
+        "sqlite://", role=DatabaseRole.WORKER, worker=DatabaseWorker.WEBHOOK
+    )
     Base.metadata.create_all(sessions.kw["bind"])
     now = datetime.now(UTC)
     tenant, endpoint, event_id, delivery_id, secret_id = [str(uuid4()) for _ in range(5)]

@@ -10,17 +10,19 @@ from app.modules.webhooks.infrastructure.consumer import WebhookConsumer
 from app.modules.webhooks.infrastructure.egress import EgressGuard, PinnedSender, parse_allowlist
 from app.modules.webhooks.infrastructure.maintenance import expire_secrets
 from app.modules.webhooks.infrastructure.worker import WebhookWorker
-from app.shared.database import build_session_factory
+from app.shared.database import DatabaseRole, DatabaseWorker, build_session_factory
 from app.shared.observability import configure_logging, configure_telemetry
 from app.shared.rabbitmq import RabbitBroker
-from app.shared.settings import settings
 from app.shared.worker_runtime import WorkerLoop
+from app.shared.worker_settings import settings
 
 
 def main():
     configure_telemetry(settings)
     configure_logging()
-    sessions = build_session_factory(settings.database_url)
+    sessions = build_session_factory(
+        settings.database_url, role=DatabaseRole.WORKER, worker=DatabaseWorker.WEBHOOK
+    )
     broker = RabbitBroker(
         settings.rabbitmq_url.get_secret_value(), consumer="webhooks", bindings=tuple(EVENT_TYPES)
     )

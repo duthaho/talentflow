@@ -125,7 +125,7 @@ def seed_keycloak() -> None:
 
 
 def seed_database() -> None:
-    engine = create_engine(os.environ["DATABASE_URL"])
+    engine = create_engine(os.environ["MIGRATION_DATABASE_URL"])
     with Session(engine) as session:
         tenant = session.get(Tenant, TENANT_ID)
         if tenant is None:

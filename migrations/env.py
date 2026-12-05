@@ -13,9 +13,12 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# DATABASE_URL is the deployment source of truth. Keeping the URL out of
+# MIGRATION_DATABASE_URL is the deployment source of truth. Keeping the URL out of
 # alembic.ini prevents credentials from being committed.
-config.set_main_option("sqlalchemy.url", os.environ.get("DATABASE_URL", "sqlite:///talentflow.db"))
+config.set_main_option(
+    "sqlalchemy.url",
+    os.environ.get("MIGRATION_DATABASE_URL", "sqlite:///talentflow.db").replace("%", "%%"),
+)
 target_metadata = Base.metadata
 
 

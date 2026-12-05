@@ -25,7 +25,7 @@ PROJECT=${COMPOSE_PROJECT_NAME:-talentflow}
 
 # Database: custom-format dump, streamed out of the container
 docker compose exec -T postgres \
-  pg_dump -U talentflow -d talentflow --format=custom --no-owner --no-privileges \
+  pg_dump -U talentflow_migrator -d talentflow --format=custom --no-owner \
   > "data/backups/talentflow-$STAMP.dump"
 
 # Attachments: tar the volume read-only
@@ -37,7 +37,16 @@ docker run --rm \
 chmod 600 data/backups/*
 ```
 
-Take both in the same quiet moment (no requests, workers idle) so database rows and files match. If you have `pg_dump` 17 on the host, `scripts/backup-postgres.sh` does the same with `PGDATABASE_URL=postgresql://talentflow:talentflow@localhost:5432/talentflow` (local dev credentials only).
+Take both in the same quiet moment (no requests, workers idle) so database rows and files match. If you have `pg_dump` 17 on the host, `scripts/backup-postgres.sh` does the same with `PGDATABASE_URL` supplied locally for `talentflow_migrator`.
+
+Restore with `pg_restore --no-owner --role=talentflow_migrator`; bootstrap the roles
+on the destination first. Preserve ACLs so runtime DML/default grants survive the
+restore. The migrator must own all restored relations, sequences and functions in
+`public`. Verify app/worker DML and lack of `TRUNCATE` after restoring.
+Legacy dumps taken with `--no-privileges` lack these ACLs: on a disposable restore
+at revision `d210a001`, rerun only the grants revision with `alembic downgrade
+d70a002` then `alembic upgrade d210a001` through `MIGRATION_DATABASE_URL` before
+starting runtime services. Never run this sequence against a newer migration head.
 
 ## Restore drill (non-destructive)
 
@@ -46,17 +55,18 @@ Restore into a scratch database next to the live one and check it. Do this after
 ```bash
 DUMP=data/backups/talentflow-<STAMP>.dump
 
-docker compose exec -T postgres createdb -U talentflow talentflow_restore
+docker compose exec -T postgres createdb -U postgres -O talentflow_migrator talentflow_restore
+docker compose run --rm -e PGDATABASE=talentflow_restore db-bootstrap
 docker compose exec -T postgres \
-  pg_restore -U talentflow -d talentflow_restore --no-owner --no-privileges < "$DUMP"
+  pg_restore -U talentflow_migrator -d talentflow_restore --no-owner --role=talentflow_migrator < "$DUMP"
 
 # Expect the current Alembic head and plausible row counts
-docker compose exec -T postgres psql -U talentflow -d talentflow_restore -tAc \
+docker compose exec -T postgres psql -U talentflow_migrator -d talentflow_restore -tAc \
   "select version_num from alembic_version"
-docker compose exec -T postgres psql -U talentflow -d talentflow_restore -tAc \
+docker compose exec -T postgres psql -U talentflow_migrator -d talentflow_restore -tAc \
   "select count(*) from candidate_cases"
 
-docker compose exec -T postgres dropdb -U talentflow talentflow_restore
+docker compose exec -T postgres dropdb -U postgres talentflow_restore
 ```
 
 Compare `version_num` with `uv run alembic heads`. Record the date, dump name and result if you keep a drill log.
@@ -66,14 +76,14 @@ Compare `version_num` with `uv run alembic heads`. Record the date, dump name an
 1. Stop everything that writes, so workers cannot send email from restored data:
 
    ```bash
-   docker compose stop api notification-worker retention-worker
+   docker compose stop api outbox-relay notification-worker webhook-worker onboarding-worker retention-worker
    ```
 
 2. Restore the database over the live one:
 
    ```bash
    docker compose exec -T postgres \
-     pg_restore -U talentflow -d talentflow --clean --if-exists --no-owner --no-privileges \
+     pg_restore -U talentflow_migrator -d talentflow --clean --if-exists --no-owner --role=talentflow_migrator  \
      < data/backups/talentflow-<STAMP>.dump
    ```
 
@@ -95,6 +105,15 @@ Compare `version_num` with `uv run alembic heads`. Record the date, dump name an
    docker compose up -d
    curl -fsS http://127.0.0.1:8000/health/ready
    ```
+
+## Legacy volume guard (DUTH-210)
+
+`db-bootstrap` runs on every Compose up before migrations and seed. If the
+`postgres` bootstrap login fails, or a public relation/function belongs to an old
+owner, it exits 1 and asks you to recreate the volume. It does not modify legacy
+ownership. Back up local data before `docker compose down -v`; then run
+`docker compose up -d --build` and `make seed`. There is no shared/production
+migration or automatic data deletion in this change.
 
 ## Start from scratch instead
 

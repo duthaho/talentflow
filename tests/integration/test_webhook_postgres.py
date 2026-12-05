@@ -21,6 +21,7 @@ from app.modules.webhooks.infrastructure.egress import EgressGuard, PinnedSender
 from app.modules.webhooks.infrastructure.management import aware
 from app.modules.webhooks.infrastructure.models import Delivery, Event, Subscription
 from app.modules.webhooks.infrastructure.worker import WebhookWorker
+from app.shared.database import DatabaseRole, DatabaseWorker, build_session_factory
 from app.shared.rabbitmq import RabbitBroker
 from app.shared.settings import Settings
 
@@ -38,13 +39,19 @@ def pg_api():
         return ["93.184.216.34"]
 
     app.state.webhook_egress_guard = EgressGuard(resolver=resolver)
+    app.state.worker_sessions = build_session_factory(
+        os.environ["WORKER_DATABASE_URL"], role=DatabaseRole.WORKER, worker=DatabaseWorker.WEBHOOK
+    )
     with TestClient(app) as client:
         suffix = uuid4().hex
         tenant = client.post(
             "/v1/tenants", json={"name": "Webhook PG", "slug": suffix, "admin_id": "a" + suffix}
         ).json()
         headers = {"X-Tenant-Id": tenant["id"], "X-Actor-Id": "a" + suffix}
-        yield app, client, headers
+        try:
+            yield app, client, headers
+        finally:
+            app.state.worker_sessions.kw["bind"].dispose()
 
 
 def register(pg_api, url="https://receiver.example/hook"):
@@ -131,7 +138,7 @@ def test_redelivery_pending_uniqueness_and_four_inflight_leases(pg_api):
     queue(pg_api, endpoint, 5)
     runners = [
         WebhookWorker(
-            app.state.session_factory,
+            app.state.worker_sessions,
             None,
             build_cipher(app.state.runtime_settings),
             flags=app.state.feature_flags,
@@ -245,7 +252,7 @@ def test_real_rabbit_fanout_and_pinned_signed_http(pg_api):
         broker.connect()
         broker.publish_event(event)
         broker.publish_event(event)
-        consumer = WebhookConsumer(app.state.session_factory, broker)
+        consumer = WebhookConsumer(app.state.worker_sessions, broker)
         # Publisher confirms and queue ordering make both messages available without polling.
         consumer.drain()
         with app.state.session_factory() as session:
@@ -260,7 +267,7 @@ def test_real_rabbit_fanout_and_pinned_signed_http(pg_api):
             assert len(rows) == 1
             ident = rows[0].id
         runner = WebhookWorker(
-            app.state.session_factory,
+            app.state.worker_sessions,
             PinnedSender(guard),
             build_cipher(app.state.runtime_settings),
             flags=app.state.feature_flags,

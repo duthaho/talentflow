@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 
 def test_expand_downgrade_and_original_purge_with_two_redeliveries(tmp_path, monkeypatch):
     url = f"sqlite:///{tmp_path / 'migration.db'}"
-    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("MIGRATION_DATABASE_URL", url)
     config = Config()
     config.set_main_option("script_location", "migrations")
     command.upgrade(config, "d126a001")

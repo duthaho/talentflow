@@ -13,7 +13,7 @@ from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import Session
 
 from app.api.idempotency import Replay, _complete, fingerprint
-from app.shared.database import Base, build_session_factory
+from app.shared.database import Base, DatabaseRole, build_session_factory
 from app.shared.idempotency import IdempotencyRecord, purge_expired_keys
 from app.shared.settings import Settings
 from app.workers.retention import ScheduledRetentionCycle
@@ -151,7 +151,10 @@ def test_response_storage_allowlists_headers():
 
 
 def test_scheduled_retention_purges_keys_without_tenant_policies(tmp_path):
-    sessions = build_session_factory(f"sqlite:///{tmp_path / 'cleanup.db'}")
+    sessions = build_session_factory(
+        f"sqlite:///{tmp_path / 'cleanup.db'}",
+        role=DatabaseRole.APP,
+    )
     Base.metadata.create_all(sessions.kw["bind"])
     with sessions() as session:
         session.add(

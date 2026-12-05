@@ -39,3 +39,41 @@ def test_careers_proxy_and_clamd_fail_closed_configuration():
     assert (
         "./clamd-intake.conf:/etc/clamav/clamd.conf:ro" in compose["services"]["clamav"]["volumes"]
     )
+
+
+def test_database_credentials_are_separated_in_both_compose_configurations():
+    base = yaml.safe_load(Path("docker-compose.yml").read_text())
+    override = yaml.safe_load(Path("docker-compose.e2e.yml").read_text())
+    expected = {
+        "api": "DATABASE_URL",
+        "migrate": "MIGRATION_DATABASE_URL",
+        "seed": "MIGRATION_DATABASE_URL",
+    }
+    expected.update(
+        {
+            name: "WORKER_DATABASE_URL"
+            for name in (
+                "outbox-relay",
+                "notification-worker",
+                "webhook-worker",
+                "onboarding-worker",
+                "retention-worker",
+            )
+        }
+    )
+    url_keys = {"DATABASE_URL", "WORKER_DATABASE_URL", "MIGRATION_DATABASE_URL"}
+    for config in ({}, override["services"]):
+        for name, key in expected.items():
+            env = {
+                **base["services"][name]["environment"],
+                **config.get(name, {}).get("environment", {}),
+            }
+            assert url_keys & env.keys() == {key}, name
+            assert "POSTGRES_PASSWORD" not in env
+    assert base["services"]["postgres"]["environment"]["POSTGRES_USER"] == "postgres"
+    assert "log_connections=on" in base["services"]["postgres"]["command"]
+    for name in ("migrate", "seed"):
+        assert (
+            base["services"][name]["depends_on"]["db-bootstrap"]["condition"]
+            == "service_completed_successfully"
+        )

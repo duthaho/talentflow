@@ -10,11 +10,11 @@ from app.modules.onboarding.infrastructure.consumer import OnboardingConsumer
 from app.modules.onboarding.infrastructure.faults import FaultInjectingDirectory, FaultInjectingHris
 from app.modules.onboarding.infrastructure.repository import SqlAlchemySagaRepository
 from app.modules.onboarding.infrastructure.settings import OnboardingSettings
-from app.shared.database import build_session_factory
+from app.shared.database import DatabaseRole, DatabaseWorker, build_session_factory
 from app.shared.observability import configure_logging, configure_telemetry
 from app.shared.rabbitmq import RabbitBroker
-from app.shared.settings import settings
 from app.shared.worker_runtime import WorkerLoop
+from app.shared.worker_settings import settings
 
 
 def main():
@@ -24,7 +24,9 @@ def main():
     # Importing registers commit-only metric hooks in this process.
     from app.modules.onboarding.infrastructure.metrics import refresh_running
 
-    sessions = build_session_factory(settings.database_url)
+    sessions = build_session_factory(
+        settings.database_url, role=DatabaseRole.WORKER, worker=DatabaseWorker.ONBOARDING
+    )
     broker = RabbitBroker(
         settings.rabbitmq_url.get_secret_value(),
         consumer="onboarding",

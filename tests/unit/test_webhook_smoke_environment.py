@@ -45,3 +45,19 @@ def test_container_smoke_generates_and_forwards_a_valid_production_keyring(tmp_p
             f"{step['name']} must forward both webhook keyring variables"
         )
     assert containers == 3
+
+
+def test_container_smoke_forwards_only_the_database_url_for_its_process():
+    job = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())["jobs"]["container-smoke"]
+    expected = {
+        "Apply migrations in the image": "MIGRATION_DATABASE_URL",
+        "Run API and verify liveness/readiness": "DATABASE_URL",
+        "Run bounded outbox-worker smoke command": "WORKER_DATABASE_URL",
+    }
+    url_names = set(expected.values())
+    for step in job["steps"]:
+        if step.get("name") not in expected:
+            continue
+        tokens = shlex.split(step["run"].replace("\\\n", " "))
+        forwarded = {tokens[i + 1] for i, token in enumerate(tokens[:-1]) if token == "--env"}
+        assert url_names & forwarded == {expected[step["name"]]}
