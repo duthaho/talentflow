@@ -24,6 +24,7 @@ from app.api.webhook_router import commands as webhook_commands
 from app.api.webhook_router import router as webhook_router
 from app.modules.feature_flags.infrastructure.openfeature import OpenFeatureFlags
 from app.modules.identity.infrastructure.jwt_validator import HttpJwksProvider, JwtValidator
+from app.shared.crypto.factory import build_key_service
 from app.shared.database import Base, build_engine
 from app.shared.observability import configure_logging, configure_telemetry, instrument_app
 from app.shared.problem_details import install_problem_details_handlers
@@ -59,6 +60,7 @@ def create_app(database_url: str | None = None, app_settings: Settings | None = 
             yield
         finally:
             app.state.feature_flags.close()
+            app.state.key_service.close()
             rate_limiter.close()
             engine.dispose()
 
@@ -82,6 +84,7 @@ def create_app(database_url: str | None = None, app_settings: Settings | None = 
     app.state.rate_limiter = rate_limiter
     app.state.auth_mode = runtime_settings.auth_mode
     app.state.runtime_settings = runtime_settings
+    app.state.key_service = build_key_service(runtime_settings)
     install_problem_details_handlers(app)
     install_rate_limit_middleware(
         app,

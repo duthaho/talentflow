@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Request, status
 from sqlalchemy import text
 
+from app.shared.crypto.ports import KeyServiceUnavailable
 from app.shared.observability import prometheus_response
 from app.shared.problem_details import problem_response, problem_type
 
@@ -30,7 +31,12 @@ def readiness(request: Request):
             detail="Service is unavailable",
             type_uri=problem_type("service-unavailable"),
         )
-    return {"status": "ok"}
+    checks = {"database": "up", "redis": "up", "key_service": "up"}
+    try:
+        request.app.state.key_service.ping()
+    except KeyServiceUnavailable:
+        checks["key_service"] = "down"
+    return {"status": "degraded" if checks["key_service"] == "down" else "ok", "checks": checks}
 
 
 @router.get("/metrics", include_in_schema=False, tags=["operations"])

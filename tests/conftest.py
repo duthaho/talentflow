@@ -8,7 +8,21 @@ from pathlib import Path
 
 import pytest
 
+
+def pytest_collection_finish(session):
+    if os.environ.get("PII_OPENBAO_STRICT") == "1" and not session.items:
+        raise pytest.UsageError("pii-openbao must collect tests")
+
+
+def pytest_sessionfinish(session, exitstatus):
+    if os.environ.get("PII_OPENBAO_STRICT") == "1":
+        reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+        if reporter.stats.get("skipped"):
+            session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
 os.environ["FEATURE_FLAGS_PROVIDER"] = "file"
+os.environ["KEY_SERVICE_BACKEND"] = "memory"
 os.environ["FLAGD_OFFLINE_FLAG_SOURCE_PATH"] = str(Path(__file__).parent / "fixtures/flags-on.json")
 
 

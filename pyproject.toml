@@ -42,6 +42,7 @@ dev = [
 testpaths = ["tests"]
 addopts = "-q --cov=app --cov-report=term-missing"
 pythonpath = ["."]
+markers = ["pii_openbao: disposable real OpenBao acceptance tests"]
 
 [tool.ruff]
 line-length = 100

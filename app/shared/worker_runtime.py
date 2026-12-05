@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import signal
 import time
@@ -12,6 +13,7 @@ from typing import Any
 from opentelemetry import trace
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
+from app.shared.crypto.ports import KeyServiceUnavailable
 from app.shared.observability import (
     record_worker_cycle,
     record_worker_failure,
@@ -36,20 +38,43 @@ class WorkerStatus:
 class WorkerProbeServer:
     """Small, dependency-free probe endpoint for a standalone worker process."""
 
-    def __init__(self, status: WorkerStatus, *, host: str, port: int) -> None:
+    def __init__(
+        self,
+        status: WorkerStatus,
+        *,
+        host: str,
+        port: int,
+        key_service_check: Callable[[], None] | None = None,
+    ) -> None:
         self._status = status
+        self._key_service_check = key_service_check
         self._server = ThreadingHTTPServer((host, port), self._handler())
         self._thread = Thread(target=self._server.serve_forever, daemon=True)
 
     def _handler(self) -> type[BaseHTTPRequestHandler]:
         status = self._status
+        key_service_check = self._key_service_check
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:  # noqa: N802 - stdlib callback name
                 if self.path == "/health/live":
                     self._json(200 if status.live else 503)
                 elif self.path == "/health/ready":
-                    self._json(200 if status.ready else 503)
+                    if status.ready and key_service_check is not None:
+                        up = True
+                        try:
+                            key_service_check()
+                        except KeyServiceUnavailable:
+                            up = False
+                        self._json(
+                            200,
+                            {
+                                "status": "ok" if up else "degraded",
+                                "checks": {"key_service": "up" if up else "down"},
+                            },
+                        )
+                    else:
+                        self._json(200 if status.ready else 503)
                 elif self.path == "/metrics":
                     body = generate_latest()
                     self.send_response(200)
@@ -60,8 +85,10 @@ class WorkerProbeServer:
                 else:
                     self.send_error(404)
 
-            def _json(self, code: int) -> None:
-                body = b'{"status":"ok"}' if code == 200 else b'{"status":"unavailable"}'
+            def _json(self, code: int, payload=None) -> None:
+                body = json.dumps(
+                    payload or {"status": "ok" if code == 200 else "unavailable"}
+                ).encode()
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
@@ -98,6 +125,7 @@ class WorkerLoop:
         probe_host: str = "0.0.0.0",
         probe_port: int = 8001,
         probe_server: WorkerProbeServer | None = None,
+        key_service_check: Callable[[], None] | None = None,
     ) -> None:
         self.name = name
         self._cycle = cycle
@@ -109,7 +137,7 @@ class WorkerLoop:
         self._stop = Event()
         self._status = WorkerStatus()
         self._probe_server = probe_server or WorkerProbeServer(
-            self._status, host=probe_host, port=probe_port
+            self._status, host=probe_host, port=probe_port, key_service_check=key_service_check
         )
 
     def request_stop(self) -> None:

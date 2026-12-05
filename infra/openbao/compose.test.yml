@@ -1,0 +1,15 @@
+# Same server, storage, audit and bootstrap as Compose; isolated test network.
+services:
+  openbao:
+    extends:
+      file: ../../docker-compose.yml
+      service: openbao
+  openbao-init:
+    extends:
+      file: ../../docker-compose.yml
+      service: openbao-init
+volumes:
+  openbao_data:
+  openbao_audit:
+  openbao_init:
+  openbao_credentials:

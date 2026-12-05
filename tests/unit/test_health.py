@@ -46,7 +46,10 @@ def test_liveness_readiness_and_metrics_expose_operational_signals() -> None:
         metrics = client.get("/metrics")
 
     assert live.json() == {"status": "ok"}
-    assert ready.json() == {"status": "ok"}
+    assert ready.json() == {
+        "status": "ok",
+        "checks": {"database": "up", "redis": "up", "key_service": "up"},
+    }
     assert metrics.status_code == 200
     assert "talentflow_http_requests_total" in metrics.text
 

@@ -213,3 +213,11 @@ TalentFlow is licensed under [Apache-2.0](LICENSE).
 Fonts in `docs/design/DUTH-164/prototypes` remain licensed under OFL-1.1.
 
 Verify audit integrity with `make audit-verify` or `uv run python -m app.workers.audit_verify --tenant TENANT_ID` (`DATABASE_URL` selects the database). See [ADR 013](docs/adr/013-tamper-evident-audit-chain.md) for the hash format, threat model and coordinated migration rollout.
+
+### PII key-service foundation (DUTH-212)
+
+Compose includes persistent OpenBao, service-specific AppRoles and a file audit
+device. This release provisions tenant keys; candidate storage changes follow in
+DUTH-213. See [ADR 015](docs/adr/015-pii-envelope-encryption.md) for configuration,
+unseal/restart, existing-tenant provisioning and backup boundaries. Reproduce the
+mandatory `pii-openbao` CI suite with `bash scripts/verify_pii_openbao.sh`.
