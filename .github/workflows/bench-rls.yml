@@ -1,0 +1,132 @@
+name: RLS benchmark (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch, tag or commit containing the RLS benchmark and migrations'
+        required: true
+        default: main
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17.12-alpine
+        env:
+          POSTGRES_DB: talentflow
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d talentflow"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      POSTGRES_APP_PASSWORD: local-ci-app
+      POSTGRES_WORKER_PASSWORD: local-ci-worker
+      POSTGRES_MIGRATOR_PASSWORD: local-ci-migrator
+      DATABASE_URL: postgresql+psycopg://talentflow_app:local-ci-app@localhost:5432/talentflow
+      MIGRATION_DATABASE_URL: postgresql+psycopg://talentflow_migrator:local-ci-migrator@localhost:5432/talentflow
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Record runner and source
+        run: |
+          mkdir -p output/rls-benchmark
+          {
+            echo '## RLS benchmark runner'
+            echo "Source commit: $(git rev-parse HEAD)"
+            echo '```text'
+            uname -a
+            lscpu
+            free -h
+            uptime
+            echo '```'
+          } | tee output/rls-benchmark/runner.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Require the benchmark in the selected ref
+        run: |
+          if [[ ! -f scripts/bench_rls.py ]]; then
+            echo '::error::Selected ref lacks scripts/bench_rls.py; select a ref containing DUTH-211.'
+            exit 1
+          fi
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: '3.13'
+          enable-cache: false
+      - run: uv sync --all-groups --frozen
+      - name: Bootstrap stage-1 roles
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker cp infra/postgres/. "$POSTGRES_CONTAINER:/rls-bootstrap"
+          docker exec --env PGUSER=postgres --env PGDATABASE=talentflow \
+            --env POSTGRES_APP_PASSWORD --env POSTGRES_WORKER_PASSWORD --env POSTGRES_MIGRATOR_PASSWORD \
+            "$POSTGRES_CONTAINER" sh /rls-bootstrap/bootstrap-roles.sh
+      - name: Migrate as talentflow_migrator
+        run: uv run alembic upgrade head
+      - name: Measure five reads (10% p95 budget)
+        run: >-
+          uv run python -m scripts.bench_rls
+          --runs 200 --warmup 50 --cases-per-tenant 2000
+          --output output/rls-benchmark/samples.json
+      - name: Summarize samples and extract plans, including over-budget results
+        if: ${{ !cancelled() && hashFiles('output/rls-benchmark/samples.json') != '' }}
+        run: |
+          uv run python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          directory = Path("output/rls-benchmark")
+          data = json.loads((directory / "samples.json").read_text())
+          plans = {
+              name: {key: result[key] for key in ("explain", "baseline_explain", "plans_json")}
+              for name, result in data["results"].items()
+          }
+          plans["production_offer_list_plans"] = data["production_offer_list_plans"]
+          (directory / "plans.json").write_text(json.dumps(plans, indent=2) + "\n")
+          lines = [
+              "## Per-read p95 (milliseconds)",
+              "",
+              "| Read | Baseline | RLS | Delta | Budget |",
+              "|---|---:|---:|---:|---|",
+          ]
+          for name, result in data["results"].items():
+              delta = result["p95_delta_percent"]
+              verdict = "FAIL" if delta > 10 else "PASS"
+              lines.append(
+                  f"| {name} | {result['baseline']['p95_ms']:.3f} | "
+                  f"{result['rls']['p95_ms']:.3f} | {delta:+.3f}% | {verdict} |"
+              )
+          lines.extend([
+              "",
+              f"Measured commit: `{data['commit']}`",
+              f"Runs: {data['runs']}; warmup: {data['warmup']}; "
+              f"tenants: {data['tenants']}; cases/tenant: {data['cases_per_tenant']}.",
+              f"Load before: {data['host_load_before']}; after: {data['host_load_after']}.",
+              "Any unrounded delta above 10% fails the benchmark; no retries or discarded samples.",
+          ])
+          summary = "\n".join(lines) + "\n"
+          (directory / "summary.md").write_text(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as target:
+              target.write(summary)
+          PY
+      - name: Preserve samples, plans and runner metadata even on failure
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rls-benchmark-${{ github.run_id }}-${{ github.run_attempt }}
+          path: output/rls-benchmark/
+          retention-days: 30
+          if-no-files-found: error
