@@ -1,18 +1,56 @@
-# DUTH-67 RLS benchmark — acceptance remains blocked
+# DUTH-67 RLS benchmark — isolated AC8 pass
 
-The initial run failed AC8 on offer inbox p95 (+38.61%). After the index and plan
-investigation below, **exactly one** full five-read follow-up was run. It also
-fails the unchanged 10% per-read budget: inbox +11.29%, interviews +10.03%, funnel
-+14.11%. Neither run is discarded, averaged away, or selected to claim a pass.
+All five reads pass the unchanged 10% p95 budget in the single approved corrected
+isolated dispatch. The measured commit is
+`167d0dce5ae0c9d42a5f1d57374e2b8ffdc16397`; only evidence and documentation change
+after that SHA. Both earlier shared-host measurements and the failed checkout
+dispatch remain preserved below. No measured run or sample was discarded.
 
-## Isolated workflow dispatch (no measurement)
+## Isolated result
+
+```sh
+gh workflow run bench-rls.yml -R duthaho/talentflow -f ref=167d0dce5ae0c9d42a5f1d57374e2b8ffdc16397
+```
+
+[Run 47652787484, attempt 1](https://github.com/duthaho/talentflow/actions/runs/47652787484)
+passed in 34 seconds, including setup and artifact upload. Its benchmark command:
+
+```sh
+uv run python -m scripts.bench_rls --runs 200 --warmup 50 --cases-per-tenant 2000 --output output/rls-benchmark/samples.json
+```
+
+| Read | Baseline p95 ms | RLS p95 ms | p95 delta | Result |
+|---|---:|---:|---:|---|
+| pipeline_board | 0.201 | 0.201 | -0.196% | PASS |
+| candidate_timeline | 0.397 | 0.431 | +8.626% | PASS |
+| interview_list | 1.507 | 1.543 | +2.342% | PASS |
+| offer_approval_inbox | 0.903 | 0.929 | +2.809% | PASS |
+| reporting_funnel | 0.515 | 0.524 | +1.643% | PASS |
+
+These are rounded display values; the unrounded deltas in the artifact determine
+the gate. The complete uploaded artifact is committed byte for byte:
+[samples, SQL and embedded plans](DUTH-67-rls-isolated-samples.json),
+[extracted plans](DUTH-67-rls-isolated-plans.json),
+[runner metadata](DUTH-67-rls-isolated-runner.md), and
+[workflow summary](DUTH-67-rls-isolated-summary.md).
+The source SHA, five reads, and all 2,000 measured observations were verified.
+
+The fresh GitHub-hosted Ubuntu 24.04 x86_64 runner reports four logical CPUs
+(Intel Xeon 6975P-C). PostgreSQL is 17.12 Alpine. Load before and after was
+`[1.36083984375, 0.44287109375, 0.15576171875]`. The same seed size, 200 samples per
+role, 50 warmups, alternating AB/BA pairs, percentile calculation and timing
+boundary are retained. This is the one authorized corrected measurement, with no
+retries, gate changes or code changes after the pinned source. AC8 and the earlier
+14-test E2E run now pass; prior failures remain evidence, not acceptance waivers.
+
+## Earlier checkout failure (preserved)
 
 PR #79 was rebased onto `main` at `f9f811d`, including DUTH-221 and DUTH-222.
 The benchmark already interleaves baseline and RLS reads on every iteration,
 alternating AB and BA pairs to balance execution order. Its timing, samples and
 10% acceptance gate are unchanged.
 
-The single authorized isolated workflow dispatch,
+The initial isolated workflow dispatch,
 [run 47648220321](https://github.com/duthaho/talentflow/actions/runs/47648220321),
 failed before source checkout. The author supplied short SHA `0161ab7`; checkout
 interpreted it as a branch/tag pattern and `git fetch` exited 1. No migrations,
@@ -20,8 +58,8 @@ seeding or measured reads ran. No samples or runner artifact were created; the
 upload step reported `No files were found with the provided path:
 output/rls-benchmark/`. This is a setup failure, not a benchmark pass or a measured
 regression. [Dispatch metadata](DUTH-67-rls-isolated-dispatch.json) preserves the
-failure beside the two earlier measured runs. Another dispatch requires approval
-because this request explicitly limited dispatches to one.
+failure beside the two earlier measured runs. Phương-CTO subsequently authorized
+exactly one corrected dispatch pinned to the full SHA, recorded above.
 
 ## Verification after rebasing
 
@@ -61,8 +99,8 @@ also passed browser authentication/session isolation, careers, feature-flag
 outage/recovery, stale transitions, onboarding including real compensation and
 admin retry (8.8 minutes), and webhook delivery/authorization. The hiring timeout
 remains 120 seconds with zero retries. All run-owned containers and volumes were
-removed after verification. AC8 remains blocked on a valid isolated measurement;
-E2E is now passing.
+removed after verification. E2E is passing; the isolated result above also clears
+AC8 without changing the timeout, coverage or performance gate.
 
 ## Shared-host follow-up (preserved)
 
