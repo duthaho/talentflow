@@ -287,9 +287,8 @@ class OpenBaoKeyService:
                         "type": kind,
                         "exportable": False,
                         "allow_plaintext_backup": False,
-                        "deletion_allowed": False,
                         "auto_rotate_period": "0",
-                        **({"key_size": 32} if kind == "hmac" else {}),
+                        **({"key_size": "32"} if kind == "hmac" else {}),
                     },
                 )
 

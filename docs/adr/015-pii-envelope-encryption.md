@@ -3,11 +3,8 @@
 Status: proposed under the approved DUTH-68 plan. This release supplies the key
 service; candidate ciphertext storage and crypto-shredding follow in DUTH-213–217.
 
-Implementation blocker: OpenBao 2.4.1 returns 403 for transit key creation under
-the plan's create-only provision policy. The policy is retained pending a decision
-from Phương-CTO and Hoàng-Security about an update capability with explicit
-configuration/rotation denies and a safe creation-parameter allowlist. Tenant
-creation therefore fails closed until that contract is resolved.
+The P3/S3/P4 policy amendment and two residual Low risks were approved by
+**duthaho on DUTH-212, 2026-12-06**, following Hoàng-Security's verdict.
 
 ## Decision
 
@@ -45,10 +42,33 @@ they contain no candidate DEKs and must not be automatically deleted or reused.
 The API policy permits only datakey, decrypt, and HMAC on their respective key
 prefixes. Notification/onboarding get decrypt only. Retention has no credential.
 Backfill and rewrap roles are separate. Operator roles are never mounted into a
-runtime service; tokens last at most 15 minutes. OpenBao ACLs support suffix
-globs, not embedded prefix globs before `/config` or `/rotate`. Operator policies
-therefore use the key prefix plus an allowed-parameter list; purge additionally
-denies rotation explicitly. Review these policies when delivering operator CLIs.
+runtime service; tokens last at most 15 minutes. The provision policy grants
+`update` on `transit/keys/+`, with required safe parameters and an allowlist:
+`type` is AES-256-GCM96 or HMAC, `exportable=false`,
+`allow_plaintext_backup=false`, `auto_rotate_period="0"`, optional `key_size="32"`.
+The adapter fixes the type per key name and sends the HMAC key size as a string.
+Creation ignores `deletion_allowed`; its default remains false.
+
+A single-segment `+` cannot match nested mutation paths. Provisioning needs no
+explicit denies: other operations are denied by default. A prefix glob allow can
+outrank a `+` deny, so pinned parameters plus such denies do not secure a glob.
+Regression tests submit the full safe payload to rotate/config/restore and verify
+403 and unchanged versions. Existing-key upserts cannot change metadata or restore
+soft-deleted keys.
+
+Rotation grants read on `keys/+`, update on `keys/+/rotate` and a constrained
+`keys/+/config`, with a more-specific `keys/tf-hmac-*` deny. Purge grants only
+read/delete on `keys/+` and config with required `deletion_allowed=true`. Neither
+can restore soft-deleted keys; purge cannot rotate keys and rotation cannot create
+keys or access HMAC keys.
+
+Accepted **Low** risks (duthaho, DUTH-212):
+- The provision credential can create any key name, including a wrong-type key
+  under a future tenant's prefix, but only with safe parameters. It exposes no key
+  material and cannot change existing keys; wrong-type use fails closed.
+- Only the application enforces provisioning solely for a newly inserted tenant
+  UUID. The policy cannot prevent recreating a hard-deleted tenant's key. Such a
+  key contains new material and cannot decrypt previously shredded ciphertext.
 
 Network, sealed, permission and timeout errors fail closed with static exceptions
 raised `from None`. Calls have a maximum two-second timeout. Manual spans contain

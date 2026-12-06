@@ -78,6 +78,14 @@ def bao():
             role_id=read(f"/credentials/{role}/role_id"),
             secret_id=read(f"/credentials/{role}/secret_id"),
         )
+    for role in ("tf-key-rotate", "tf-tenant-purge"):
+        role_id = root._send("GET", f"auth/approle/role/{role}/role-id", token=token)["data"][
+            "role_id"
+        ]
+        secret_id = root._send(
+            "POST", f"auth/approle/role/{role}/secret-id", payload={}, token=token
+        )["data"]["secret_id"]
+        clients[role] = OpenBaoKeyService(address=address, role_id=role_id, secret_id=secret_id)
     yield root, clients, compose
     root.close()
     for client in clients.values():
@@ -90,6 +98,167 @@ def test_provision_role_can_create_keys_idempotently(bao):
     provision = clients["tf-key-provision"]
     provision.provision_tenant_keys(tenant)
     provision.provision_tenant_keys(tenant)
+    for name, kind in zip(key_names(tenant), ("aes256-gcm96", "hmac"), strict=True):
+        config = root._request("GET", f"keys/{name}")["data"]
+        assert config["type"] == kind
+        assert not config["exportable"] and not config["allow_plaintext_backup"]
+        assert not config["deletion_allowed"] and config["auto_rotate_period"] == 0
+
+
+def safe_payload(kind):
+    return {
+        "type": kind,
+        "exportable": False,
+        "allow_plaintext_backup": False,
+        "auto_rotate_period": "0",
+        **({"key_size": "32"} if kind == "hmac" else {}),
+    }
+
+
+def test_provision_hostile_upsert_cannot_change_existing_keys(bao):
+    root, clients, _ = bao
+    tenant = str(uuid4())
+    provision = clients["tf-key-provision"]
+    provision.provision_tenant_keys(tenant)
+    root.rotate_kek(tenant)
+    root._request(
+        "POST",
+        f"keys/{key_names(tenant)[0]}/config",
+        {"min_decryption_version": 2, "auto_rotate_period": "720h"},
+    )
+    for name, hostile_kind in zip(key_names(tenant), ("hmac", "aes256-gcm96"), strict=True):
+        before = root._request("GET", f"keys/{name}")["data"]
+        provision._request("POST", f"keys/{name}", safe_payload(hostile_kind))
+        after = root._request("GET", f"keys/{name}")["data"]
+        for field in ("type", "latest_version", "min_decryption_version", "auto_rotate_period"):
+            assert before[field] == after[field]
+
+
+@pytest.mark.parametrize("kind", ["aes256-gcm96", "hmac"])
+@pytest.mark.parametrize(
+    "method,suffix",
+    [
+        ("POST", "/rotate"),
+        ("POST", "/config"),
+        ("POST", "/trim"),
+        ("POST", "/import"),
+        ("POST", "/import_version"),
+        ("POST", "/soft-delete-restore"),
+        ("DELETE", ""),
+        ("DELETE", "/soft-delete"),
+        ("GET", ""),
+        ("LIST", "list"),
+        ("GET", "export"),
+        ("GET", "backup"),
+        ("POST", "restore"),
+    ],
+)
+def test_provision_denies_nested_and_read_operations(bao, kind, method, suffix):
+    root, clients, _ = bao
+    tenant = str(uuid4())
+    clients["tf-key-provision"].provision_tenant_keys(tenant)
+    name = key_names(tenant)[kind == "hmac"]
+    path = f"keys/{name}{suffix}"
+    if suffix == "list":
+        path = "keys"
+    elif suffix == "export":
+        path = f"export/encryption-key/{name}"
+    elif suffix in ("backup", "restore"):
+        path = f"{suffix}/{name}"
+    before = root._request("GET", f"keys/{name}")["data"]["latest_version"]
+    with pytest.raises(KeyAccessDenied):
+        clients["tf-key-provision"]._request(method, path, safe_payload(kind))
+    assert root._request("GET", f"keys/{name}")["data"]["latest_version"] == before
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"exportable": True},
+        {"allow_plaintext_backup": True},
+        {"auto_rotate_period": "24h"},
+        {"key_size": "64"},
+        {"key_size": 32},
+        {"type": "chacha20-poly1305"},
+        {"derived": True},
+        {"type": None},
+        {"exportable": None},
+        {"allow_plaintext_backup": None},
+        {"auto_rotate_period": None},
+    ],
+)
+def test_provision_rejects_unsafe_or_missing_creation_parameters(bao, change):
+    _, clients, _ = bao
+    payload = safe_payload("hmac") | change
+    payload = {key: value for key, value in payload.items() if value is not None}
+    with pytest.raises(KeyAccessDenied):
+        clients["tf-key-provision"]._request("POST", f"keys/tf-hmac-{uuid4()}", payload)
+
+
+def test_provision_upsert_does_not_restore_soft_deleted_key(bao):
+    root, clients, _ = bao
+    tenant = str(uuid4())
+    clients["tf-key-provision"].provision_tenant_keys(tenant)
+    key = clients["tf-api"].generate_dek(tenant)
+    root._request("DELETE", f"keys/{key_names(tenant)[0]}/soft-delete")
+    clients["tf-key-provision"].provision_tenant_keys(tenant)
+    with pytest.raises((KeyDestroyed, PiiIntegrityError)):
+        clients["tf-api"].unwrap_deks(tenant, [key.wrapped])
+
+
+@pytest.mark.parametrize("kind", ["aes256-gcm96", "hmac"])
+def test_operator_policies_reject_glob_trap_and_restore(bao, kind):
+    root, clients, _ = bao
+    tenant = str(uuid4())
+    clients["tf-key-provision"].provision_tenant_keys(tenant)
+    name = key_names(tenant)[kind == "hmac"]
+    purge, rotate = clients["tf-tenant-purge"], clients["tf-key-rotate"]
+    before = root._request("GET", f"keys/{name}")["data"]["latest_version"]
+    for suffix in ("rotate", "soft-delete-restore"):
+        with pytest.raises(KeyAccessDenied):
+            purge._request("POST", f"keys/{name}/{suffix}", {})
+    with pytest.raises(KeyAccessDenied):
+        rotate._request("POST", f"keys/{name}/soft-delete-restore", {})
+    new_name = key_names(str(uuid4()))[kind == "hmac"]
+    with pytest.raises(KeyAccessDenied):
+        rotate._request("POST", f"keys/{new_name}", {})
+    assert root._request("GET", f"keys/{new_name}", missing_ok=True) is None
+    if kind == "hmac":
+        with pytest.raises(KeyAccessDenied):
+            rotate._request("POST", f"keys/{name}/rotate", {})
+        assert root._request("GET", f"keys/{name}")["data"]["latest_version"] == before
+    else:
+        rotate.rotate_kek(tenant)
+        assert root.kek_versions(tenant).latest == before + 1
+        rotate.retire_kek_versions(tenant, 2)
+    # Allowed purge operations still work under the narrowed policy.
+    purge._request("POST", f"keys/{name}/config", {"deletion_allowed": True})
+    purge._request("DELETE", f"keys/{name}")
+    assert root._request("GET", f"keys/{name}", missing_ok=True) is None
+
+
+def test_real_tenant_create_provisions_only_the_inserted_uuid(bao, monkeypatch):
+    root, clients, _ = bao
+    provision = clients["tf-key-provision"]
+    monkeypatch.setenv("OPENBAO_PROVISION_ROLE_ID", provision._role_id)
+    monkeypatch.setenv("OPENBAO_PROVISION_SECRET_ID", provision._secret_id)
+    app = create_app(
+        "sqlite://",
+        app_settings=Settings(
+            key_service_backend="openbao",
+            openbao_addr=os.environ.get("PII_OPENBAO_TEST_ADDR", "http://127.0.0.1:8200"),
+        ),
+    )
+    with TestClient(app) as client:
+        payload = {"name": "Synthetic", "slug": "provision-success", "admin_id": "admin"}
+        response = client.post("/v1/tenants", json=payload)
+        assert response.status_code == 201
+        tenant_id = response.json()["id"]
+        assert client.post("/v1/tenants", json=payload).status_code == 409
+        with app.state.session_factory() as session:
+            assert session.scalars(select(Tenant.id)).all() == [tenant_id]
+        for name in key_names(tenant_id):
+            assert root._request("GET", f"keys/{name}")["data"]["latest_version"] == 1
 
 
 def test_transit_and_safe_parameters_and_policy(bao):

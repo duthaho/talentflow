@@ -54,27 +54,41 @@ policy tf-backfill 'datakey/plaintext/tf-kek-* decrypt/tf-kek-* hmac/tf-hmac-*' 
 policy tf-notification 'decrypt/tf-kek-*' '"update"'
 policy tf-onboarding 'decrypt/tf-kek-*' '"update"'
 policy tf-rewrap 'rewrap/tf-kek-*' '"update"'
-policy tf-key-provision 'keys/tf-kek-* keys/tf-hmac-*' '"create"'
-# Operators are short-lived and never mounted in an application container.
-# OpenBao supports prefix globs, not an embedded glob before /config or /rotate.
-# Restrict operator writes by allowed parameters as well as the KEK prefix.
-cat <<EOF | bao policy write tf-key-rotate - >/dev/null
-path "$mount/keys/tf-kek-*" {
-  capabilities = ["read", "update"]
-  allowed_parameters = { "min_decryption_version" = [] }
+# Single-segment rules cannot authorize nested mutation endpoints. A prefix glob
+# allow would outrank a + deny and expose rotation/restore (DUTH-212 verdict).
+policy tf-key-provision '' '"update"'
+cat <<EOF | bao policy write tf-key-provision - >/dev/null
+path "$mount/keys/+" {
+  capabilities = ["update"]
+  required_parameters = ["type", "exportable", "allow_plaintext_backup", "auto_rotate_period"]
+  allowed_parameters = {
+    "type" = ["aes256-gcm96", "hmac"]
+    "key_size" = ["32"]
+    "exportable" = [false]
+    "allow_plaintext_backup" = [false]
+    "auto_rotate_period" = ["0"]
+  }
 }
 path "auth/token/renew-self" { capabilities = ["update"] }
 EOF
+# Operator credentials are issued on demand, never mounted in runtime services.
+cat <<EOF | bao policy write tf-key-rotate - >/dev/null
+path "$mount/keys/+" { capabilities = ["read"] }
+path "$mount/keys/+/rotate" { capabilities = ["update"] }
+path "$mount/keys/+/config" {
+  capabilities = ["update"]
+  required_parameters = ["min_decryption_version"]
+  allowed_parameters = { "min_decryption_version" = [] }
+}
+path "$mount/keys/tf-hmac-*" { capabilities = ["deny"] }
+EOF
 cat <<EOF | bao policy write tf-tenant-purge - >/dev/null
-path "$mount/keys/tf-kek-*" {
-  capabilities = ["read", "update", "delete"]
+path "$mount/keys/+" { capabilities = ["read", "delete"] }
+path "$mount/keys/+/config" {
+  capabilities = ["update"]
+  required_parameters = ["deletion_allowed"]
   allowed_parameters = { "deletion_allowed" = [true] }
 }
-path "$mount/keys/tf-hmac-*" {
-  capabilities = ["read", "update", "delete"]
-  allowed_parameters = { "deletion_allowed" = [true] }
-}
-path "$mount/keys/+/rotate" { capabilities = ["deny"] }
 EOF
 for role in tf-key-rotate tf-tenant-purge; do
   bao write "auth/approle/role/$role" token_policies="$role" token_no_default_policy=true \
