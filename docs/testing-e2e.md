@@ -122,16 +122,26 @@ sessions use HTTP rather than rendering Keycloak and clicking through login for
 every role. A worker fixture authenticates the five actor
 identities once and keeps their real `storageState` in memory. Each test restores
 the matching state into a fresh browser context; roles never share sessions.
+Authentication has its own 60-second worker-fixture budget; the test still has
+120 seconds. An idle actor can lose its session after Keycloak's default
+30-minute SSO idle limit, so suites longer than that must renew idle actors.
 The recruiter navigates when creating the candidate;
 the manager and admin open their offer directly, avoiding unused interview-page
 renders. No session files are written. The BFF refreshes tokens normally during
 the long-running onboarding scenarios.
+The recruiter keeps the pipeline mounted while a second tab handles interviews
+and offers, and uses the board's Refresh control after external approvals.
+The interviewer persistence check overlaps independent recruiter work; independent
+approval assertions and email checks also overlap. Every branch is awaited even
+on failure, and negative permission checks still follow committed-state checks.
+The interviewer reload and final recruiter reload still verify persisted state.
 The Mailpit page is created only after delivery is confirmed and closed in the
 test's `finally` block, rather than holding an unused default page throughout
 the hiring workflow. A `Hiring checkpoint` line reports elapsed time from the
 start of the scenario through the persisted Hired assertion, before email checks.
 Worker authentication precedes this measurement; the Playwright summary includes
 the overall run time. An `Actor authentication` line reports that setup separately.
+Host load averages (1/5/15 minutes) are printed at scenario start and at Hired.
 
 From `web/`, against a freshly seeded disposable stack, run:
 

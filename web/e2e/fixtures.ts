@@ -27,7 +27,7 @@ export const test = base.extend<
     }
     console.info(`Actor authentication: ${((performance.now() - startedAt) / 1000).toFixed(2)} s (five sessions per worker)`);
     await provide(sessions);
-  }, { scope: "worker" }],
+  }, { scope: "worker", timeout: 60_000 }],
   actor: async ({ browser, baseURL, contextOptions, actorSessions }, provide) => {
     const actors = new Map<Actor, { context: BrowserContext; page: Page }>();
     try {
