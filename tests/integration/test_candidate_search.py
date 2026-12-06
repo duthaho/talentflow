@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 from app.shared.models import CandidateCase, Membership, User
 from app.shared.settings import Settings
+from app.shared.tenant_context import bind_tenant
 from tests.integration.test_tenant_rbac import bootstrap_tenant
 
 POSTGRES_URL = os.environ.get("DATABASE_URL")
@@ -39,6 +40,7 @@ def search_context(request):
             for title in ("Engineer", "Designer")
         ]
         with app.state.session_factory() as session:
+            bind_tenant(session, tenant["id"])
             rows = [
                 ("Ada", "Lovelace", "ada@example.test", "screening", requisitions[0]),
                 ("Grace", "Hopper", "grace@example.test", "interviewing", requisitions[0]),
@@ -83,6 +85,8 @@ def search_context(request):
                         created_by=headers["X-Actor-Id"],
                     )
                 )
+            session.flush()
+            bind_tenant(session, foreign["id"])
             session.add(
                 CandidateCase(
                     id=f"{suffix}-foreign",
@@ -95,6 +99,8 @@ def search_context(request):
                     created_by=f"other-{suffix}",
                 )
             )
+            session.flush()
+            bind_tenant(session, tenant["id"])
             session.add(User(id=f"interviewer-{suffix}"))
             session.flush()
             session.add(
