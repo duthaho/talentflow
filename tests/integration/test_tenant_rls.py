@@ -309,16 +309,19 @@ def test_real_api_context_membership_header_rejection_public_paths_and_write_err
         assert client.get(f"/v1/public/tenants/{tenant['slug']}/requisitions").status_code == 200
         assert client.get("/v1/calendar-feeds/unknown.ics").status_code == 404
 
+        from app.modules.organization.infrastructure.sqlalchemy_repository import (
+            SqlAlchemyOrganizationRepository,
+        )
+
+        original_create = SqlAlchemyOrganizationRepository.create_requisition
+
         def wrong_tenant(self, **kwargs):
+            original_create(self, **kwargs)
             self._session.execute(
                 text(
                     "INSERT INTO retention_policies (tenant_id,retention_days,updated_at) VALUES ('private-other-tenant',1,now())"
                 )
             )
-
-        from app.modules.organization.infrastructure.sqlalchemy_repository import (
-            SqlAlchemyOrganizationRepository,
-        )
 
         monkeypatch.setattr(SqlAlchemyOrganizationRepository, "create_requisition", wrong_tenant)
         response = client.post(
@@ -328,6 +331,15 @@ def test_real_api_context_membership_header_rejection_public_paths_and_write_err
         assert response.headers["content-type"] == "application/problem+json"
         assert "private-other-tenant" not in response.text
         assert "INSERT" not in response.text and "42501" not in response.text
+        assert client.get("/v1/requisitions", headers=headers).json()["total"] == 0
+        with app.state.session_factory() as session:
+            bind_tenant(session, tenant["id"])
+            assert (
+                session.scalar(
+                    text("SELECT count(*) FROM audit_events WHERE action='requisition.created'")
+                )
+                == 0
+            )
 
 
 def test_postgres_feed_http_lifecycle_and_jwt_tenant_wins(graph, monkeypatch):
