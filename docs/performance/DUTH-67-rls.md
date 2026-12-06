@@ -5,7 +5,66 @@ investigation below, **exactly one** full five-read follow-up was run. It also
 fails the unchanged 10% per-read budget: inbox +11.29%, interviews +10.03%, funnel
 +14.11%. Neither run is discarded, averaged away, or selected to claim a pass.
 
-## Once-only follow-up
+## Isolated workflow dispatch (no measurement)
+
+PR #79 was rebased onto `main` at `f9f811d`, including DUTH-221 and DUTH-222.
+The benchmark already interleaves baseline and RLS reads on every iteration,
+alternating AB and BA pairs to balance execution order. Its timing, samples and
+10% acceptance gate are unchanged.
+
+The single authorized isolated workflow dispatch,
+[run 47648220321](https://github.com/duthaho/talentflow/actions/runs/47648220321),
+failed before source checkout. The author supplied short SHA `0161ab7`; checkout
+interpreted it as a branch/tag pattern and `git fetch` exited 1. No migrations,
+seeding or measured reads ran. No samples or runner artifact were created; the
+upload step reported `No files were found with the provided path:
+output/rls-benchmark/`. This is a setup failure, not a benchmark pass or a measured
+regression. [Dispatch metadata](DUTH-67-rls-isolated-dispatch.json) preserves the
+failure beside the two earlier measured runs. Another dispatch requires approval
+because this request explicitly limited dispatches to one.
+
+## Verification after rebasing
+
+Implementation source: `0161ab71bc1bf1ee34709c0c00093f45a8dda43f`. Later evidence
+commits only update documentation. The following are fresh results on the rebased
+code, separate from the earlier shared-host benchmark and Python coverage run.
+
+```text
+uv run ruff format --check
+398 files already formatted
+uv run ruff check
+All checks passed!
+uv run python -m pytest tests/architecture/test_tenant_context.py --no-cov
+7 passed in 1.41s
+CI=true uv run python -m pytest tests/integration/test_tenant_rls.py tests/integration/test_careers_migration.py tests/integration/test_offer_read.py --no-cov
+48 passed, 1 skipped, 2 warnings in 34.81s
+npm run test:e2e -- hiring.spec.ts
+Hiring checkpoint: 49.43 s
+2 passed (1.6m)
+```
+
+The required real-role RLS tests have no skips; the optional skip is in the careers
+migration suite. Index and policy roundtrips pass. The production backend and web
+images built successfully. The local stack needed its RabbitMQ cookie ownership
+corrected and its Grafana child restarted, as before; no infrastructure source
+changed. The hiring scenario completed in 55.4 seconds, with its 120-second timeout
+and zero retries unchanged.
+
+```text
+npm run test:e2e
+Hiring checkpoint: 39.15 s
+14 passed (12.3m)
+```
+
+The hiring scenario passed again in the full suite in 43.1 seconds. The full run
+also passed browser authentication/session isolation, careers, feature-flag
+outage/recovery, stale transitions, onboarding including real compensation and
+admin retry (8.8 minutes), and webhook delivery/authorization. The hiring timeout
+remains 120 seconds with zero retries. All run-owned containers and volumes were
+removed after verification. AC8 remains blocked on a valid isolated measurement;
+E2E is now passing.
+
+## Shared-host follow-up (preserved)
 
 ```sh
 uv run python -m scripts.bench_rls --runs 200 --warmup 50 --cases-per-tenant 2000 --output docs/performance/DUTH-67-rls-indexed-samples.json

@@ -1,0 +1,18 @@
+{
+  "run_id": 47648220321,
+  "run_attempt": 1,
+  "url": "https://github.com/duthaho/talentflow/actions/runs/47648220321",
+  "workflow_ref": "main",
+  "workflow_commit": "f9f811de41788c82a6d4269706f4202b924ff1be",
+  "requested_source_ref": "0161ab7",
+  "intended_source_commit": "0161ab71bc1bf1ee34709c0c00093f45a8dda43f",
+  "conclusion": "failure",
+  "failed_step": "actions/checkout",
+  "reason": "The author supplied a short SHA. Checkout treated it as a branch/tag pattern and git fetch exited 1 before checking out the source.",
+  "benchmark_started": false,
+  "samples_produced": false,
+  "artifact_uploaded": false,
+  "artifact_error": "No files were found with the provided path: output/rls-benchmark/. No artifacts will be uploaded.",
+  "created_at": "2026-12-06T12:15:25Z",
+  "completed_at": "2026-12-06T12:16:29Z"
+}
