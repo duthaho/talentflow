@@ -12,7 +12,7 @@ def test_env_example_is_loadable() -> None:
 
 def test_production_rejects_development_header_auth() -> None:
     with pytest.raises(ValidationError, match="AUTH_MODE=oidc_jwt"):
-        Settings(app_env="production")
+        Settings(app_env="production", key_service_backend="openbao")
 
 
 def test_oidc_mode_requires_provider_coordinates() -> None:
@@ -24,6 +24,7 @@ def test_production_requires_non_sqlite_database_url() -> None:
     with pytest.raises(ValidationError, match="PostgreSQL DATABASE_URL"):
         Settings(
             app_env="production",
+            key_service_backend="openbao",
             auth_mode="oidc_jwt",
             database_url="sqlite:///talentflow.db",
             cors_allowed_origins="https://console.example.test",
@@ -37,6 +38,7 @@ def test_production_requires_explicit_cors_origins() -> None:
     with pytest.raises(ValidationError, match="CORS_ALLOWED_ORIGINS"):
         Settings(
             app_env="production",
+            key_service_backend="openbao",
             auth_mode="oidc_jwt",
             database_url="postgresql+psycopg://user:pass@db/talentflow",
             oidc_issuer="https://issuer.example.test",
@@ -49,6 +51,7 @@ def test_production_requires_attachment_malware_scanning() -> None:
     with pytest.raises(ValidationError, match="ATTACHMENT_SCAN_MODE=clamav"):
         Settings(
             app_env="production",
+            key_service_backend="openbao",
             auth_mode="oidc_jwt",
             database_url="postgresql+psycopg://user:pass@db/talentflow",
             cors_allowed_origins="https://console.example.test",
@@ -64,6 +67,7 @@ def test_production_requires_https_calendar_public_base_url() -> None:
     with pytest.raises(ValidationError, match="CALENDAR_PUBLIC_BASE_URL"):
         Settings(
             app_env="production",
+            key_service_backend="openbao",
             auth_mode="oidc_jwt",
             database_url="postgresql+psycopg://user:pass@db/talentflow",
             cors_allowed_origins="https://console.example.test",

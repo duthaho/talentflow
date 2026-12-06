@@ -1,6 +1,7 @@
+from functools import partial
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 
 from app.api.idempotency import CommandRoute
 from app.api.schemas import (
@@ -31,6 +32,7 @@ from app.modules.organization.infrastructure.sqlalchemy_repository import (
     SqlAlchemyOrganizationRepository,
     SqlAlchemyUnitOfWork,
 )
+from app.shared.crypto.factory import provision_new_tenant
 from app.shared.database import SessionDep
 
 router = APIRouter(route_class=CommandRoute)
@@ -42,10 +44,19 @@ router = APIRouter(route_class=CommandRoute)
     status_code=status.HTTP_201_CREATED,
     description="Bootstrap: Idempotency-Key is ignored (no authenticated tenant/actor).",
 )
-def create_tenant(payload: CreateTenantRequest, session: SessionDep) -> TenantResponse:
+def create_tenant(
+    payload: CreateTenantRequest, session: SessionDep, request: Request
+) -> TenantResponse:
     try:
         tenant = OrganizationService(
-            repository=SqlAlchemyOrganizationRepository(session),
+            repository=SqlAlchemyOrganizationRepository(
+                session,
+                provision_tenant=partial(
+                    provision_new_tenant,
+                    request.app.state.runtime_settings,
+                    request.app.state.key_service,
+                ),
+            ),
             unit_of_work=SqlAlchemyUnitOfWork(session),
         ).create_tenant(
             CreateTenantCommand(name=payload.name, slug=payload.slug, admin_id=payload.admin_id)

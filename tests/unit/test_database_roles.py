@@ -77,6 +77,7 @@ def test_api_role_startup_guard(superuser, bypass, caplog):
 def production(cls=Settings, **overrides):
     values = dict(
         app_env="production",
+        key_service_backend="openbao",
         auth_mode="oidc_jwt",
         database_url="postgresql+psycopg://talentflow_app:random-local-only@db/talentflow",
         cors_allowed_origins="https://console.example.test",

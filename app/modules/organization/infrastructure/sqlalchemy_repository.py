@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from uuid import uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -19,8 +20,9 @@ def requisition_view(record: Requisition) -> RequisitionView:
 
 
 class SqlAlchemyOrganizationRepository:
-    def __init__(self, session: Session):
+    def __init__(self, session: Session, *, provision_tenant=None):
         self._session = session
+        self._provision_tenant = provision_tenant
 
     def slug_exists(self, *, slug: str) -> bool:
         return self._session.scalar(select(Tenant.id).where(Tenant.slug == slug)) is not None
@@ -28,7 +30,9 @@ class SqlAlchemyOrganizationRepository:
     def create_tenant(
         self, *, name: str, slug: str, admin_id: str, correlation_id: str
     ) -> TenantView:
-        tenant = Tenant(name=name, slug=slug)
+        tenant = Tenant(id=str(uuid4()), name=name, slug=slug)
+        if self._provision_tenant is not None:
+            self._provision_tenant(tenant.id)
         user = self._session.get(User, admin_id) or User(id=admin_id)
         self._session.add_all([tenant, user])
         self._session.flush()

@@ -115,3 +115,11 @@ Public careers requests also return `503` (`service-unavailable`) when Redis,
 ClamAV, or the API upstream is unavailable. No application is persisted when
 quota or malware scanning cannot complete. Retry later; a `429` includes
 `Retry-After`. A stale consent version returns `422`: reload and accept the text.
+
+## key-service-unavailable
+
+PII key operations, including tenant key provisioning, fail closed with `503` and
+`Retry-After: 5`. The detail is static and contains no transit response, secret or
+PII. A tenant provisioning failure writes no tenant row. `/health/ready` returns
+`200` with `status: degraded` and `checks.key_service: down` when only OpenBao is
+unavailable. See ADR 015 for configuration and recovery.

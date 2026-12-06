@@ -92,3 +92,33 @@ def test_grace_period_force_stop_releases_work() -> None:
         loop._force_stop(signal.SIGALRM, None)
 
     assert released == ["released"]
+
+
+def test_worker_retries_a_key_service_failure_and_releases_on_stop(monkeypatch):
+    from app.shared.crypto.ports import KeyServiceUnavailable
+
+    attempts = []
+    released = []
+    probe = Probe()
+
+    def cycle():
+        attempts.append("attempt")
+        if len(attempts) == 1:
+            raise KeyServiceUnavailable() from None
+        loop.request_stop()
+        return 0
+
+    monkeypatch.setattr(worker_runtime.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(worker_runtime.signal, "setitimer", lambda *_: None)
+    loop = WorkerLoop(
+        name="key-service-retry",
+        cycle=cycle,
+        readiness_check=lambda: None,
+        shutdown=lambda: released.append("released"),
+        probe_server=probe,
+        poll_seconds=0.001,
+        max_backoff_seconds=0.002,
+    )
+    loop.run()
+    assert attempts == ["attempt", "attempt"]
+    assert released == ["released"] and probe.started and probe.closed

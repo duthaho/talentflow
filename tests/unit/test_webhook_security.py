@@ -195,6 +195,7 @@ def test_bad_keyrings(value, active):
 def production(**changes):
     return Settings(
         app_env="production",
+        key_service_backend=changes.pop("key_service_backend", "openbao"),
         auth_mode="oidc_jwt",
         database_url="postgresql+psycopg://talentflow_app:local-production-test@db/db",
         cors_allowed_origins="https://console.example",

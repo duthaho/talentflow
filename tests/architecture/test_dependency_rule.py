@@ -2,8 +2,17 @@ import re
 from pathlib import Path
 
 DOMAIN_ROOT = Path("app/modules")
-FORBIDDEN = ("fastapi", "sqlalchemy", "pydantic", "sendgrid")
-APPLICATION_FORBIDDEN = ("fastapi", "sqlalchemy", "pydantic", "sendgrid", "app.shared.models")
+FORBIDDEN = (
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "sendgrid",
+    "httpx",
+    "cryptography",
+    "app.shared.crypto.openbao",
+    "app.shared.crypto.envelope",
+)
+APPLICATION_FORBIDDEN = (*FORBIDDEN, "app.shared.models")
 CLEAN_ARCHITECTURE_MODULES = (
     "attachments",
     "audit",
