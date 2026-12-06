@@ -8,6 +8,7 @@ export RABBITMQ_PORT="${RABBITMQ_PORT:-26454}"
 export RABBITMQ_MANAGEMENT_PORT="${RABBITMQ_MANAGEMENT_PORT:-25455}"
 export KEYCLOAK_PORT="${KEYCLOAK_PORT:-28454}"
 export MAILPIT_PORT="${MAILPIT_PORT:-28054}"
+export OPENBAO_PORT="${OPENBAO_PORT:-28254}"
 cleanup() { docker compose -p "$project" down -v --remove-orphans; }
 trap cleanup EXIT
 # Build the same runtime image for both changed services.
@@ -31,8 +32,23 @@ export ONBOARDING_TEST_MAILPIT_URL="http://localhost:${MAILPIT_PORT}"
 export ONBOARDING_TEST_SMTP_HOST="$mail_ip"
 export DATABASE_URL="postgresql+psycopg://talentflow_app:${POSTGRES_APP_PASSWORD:-dev-app-password}@localhost:${POSTGRES_PORT}/talentflow"
 uv run alembic upgrade head
+# The worker's --no-deps start requires its credential subpath to exist first.
+# Start without --wait: an uninitialized/sealed OpenBao cannot become healthy
+# until the bootstrap initializes, unseals and provisions the AppRoles.
+docker compose -p "$project" up -d openbao
+docker compose -p "$project" run --rm -T openbao-init
 # Smoke-test the composition root against the migrated public schema.
 docker compose -p "$project" up -d --no-deps --wait --wait-timeout 60 onboarding-worker
+docker compose -p "$project" exec -T onboarding-worker python - <<'PY'
+import json
+import urllib.request
+
+with urllib.request.urlopen("http://127.0.0.1:8005/health/ready", timeout=3) as response:
+    readiness = json.load(response)
+assert readiness["status"] == "ok", readiness
+assert readiness["checks"]["key_service"] == "up", readiness
+print("Onboarding readiness:", json.dumps(readiness))
+PY
 # No shared test database or queue is used by the service fixtures.
 if [[ "${ONBOARDING_VERIFY_FULL:-0}" == "1" ]]; then
   export DUTH59_TEST_POSTGRES_URL="$ONBOARDING_TEST_DATABASE_URL"
