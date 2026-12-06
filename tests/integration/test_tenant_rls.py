@@ -10,6 +10,7 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -164,7 +165,7 @@ def test_audit_head_lock_upsert_atomicity_and_worker_verifies_all(graph):
     worker = create_engine(
         runtime.url.set(
             username="talentflow_worker",
-            password=create_engine(os.environ["WORKER_DATABASE_URL"]).url.password,
+            password=make_url(os.environ["WORKER_DATABASE_URL"]).password,
         )
     )
     try:
@@ -342,7 +343,7 @@ def test_real_api_context_membership_header_rejection_public_paths_and_write_err
             )
 
 
-def test_postgres_feed_http_lifecycle_and_jwt_tenant_wins(graph, monkeypatch):
+def test_postgres_feed_http_lifecycle_and_jwt_tenant_wins(graph, monkeypatch, request):
     from types import SimpleNamespace
     from unittest.mock import Mock
 
@@ -354,6 +355,27 @@ def test_postgres_feed_http_lifecycle_and_jwt_tenant_wins(graph, monkeypatch):
     tenant = str(uuid4())
     with Session(setup) as s, s.begin():
         ids = seed_tenant(s, tenant)
+
+    def cleanup():
+        try:
+            with setup.begin() as connection:
+                for table in reversed(Base.metadata.sorted_tables):
+                    if "tenant_id" in table.c:
+                        connection.execute(table.delete().where(table.c.tenant_id == tenant))
+                connection.execute(
+                    Base.metadata.tables["tenants"]
+                    .delete()
+                    .where(Base.metadata.tables["tenants"].c.id == tenant)
+                )
+                connection.execute(
+                    Base.metadata.tables["users"]
+                    .delete()
+                    .where(Base.metadata.tables["users"].c.id == ids["users"])
+                )
+        finally:
+            setup.dispose()
+
+    request.addfinalizer(cleanup)
     app = create_app(os.environ["DATABASE_URL"], Settings(app_env="test", rate_limit_enabled=False))
     with TestClient(app) as client:
         response = client.get(f"/v1/calendar-feeds/{tenant}.ics")
@@ -380,8 +402,6 @@ def test_postgres_feed_http_lifecycle_and_jwt_tenant_wins(graph, monkeypatch):
             assert client.get(f"/v1/calendar-feeds/{tenant}.ics").status_code == 404
     # Run the real verifier entry point with a real worker connection in the graph schema.
     _, runtime, _, _ = graph
-    from sqlalchemy.engine import make_url
-
     worker_url = runtime.url.set(
         username="talentflow_worker", password=make_url(os.environ["WORKER_DATABASE_URL"]).password
     )
@@ -391,7 +411,6 @@ def test_postgres_feed_http_lifecycle_and_jwt_tenant_wins(graph, monkeypatch):
         SimpleNamespace(database_url=worker_url.render_as_string(hide_password=False)),
     )
     assert audit_verify.main([]) == 0
-    setup.dispose()
 
 
 def test_no_context_rejects_writes_and_unverified_request_is_empty(graph):
