@@ -166,6 +166,7 @@ def main():
         factory = sessionmaker(app)
         install_tenant_context(factory)
         results = {}
+        host_load_before = os.getloadavg()
         with baseline.connect() as owner, factory() as session:
             bind_tenant(session, "bench-0")
             runtime = session.connection()
@@ -203,12 +204,33 @@ def main():
                 result["explain"] = "\n".join(
                     runtime.scalars(text("EXPLAIN (ANALYZE, BUFFERS) " + sql), params)
                 )
+                result["baseline_explain"] = "\n".join(
+                    owner.scalars(text("EXPLAIN (ANALYZE, BUFFERS) " + sql), params)
+                )
+                result["plans_json"] = {
+                    role: connection.scalar(
+                        text("EXPLAIN (ANALYZE, BUFFERS, VERBOSE, FORMAT JSON) " + sql), params
+                    )
+                    for role, connection in (("baseline", owner), ("rls", runtime))
+                }
                 results[name] = result
                 print(
                     f"{name}: baseline p95 {result['baseline']['p95_ms']:.3f} ms; RLS p95 {result['rls']['p95_ms']:.3f} ms; delta {result['p95_delta_percent']:+.2f}%",
                     flush=True,
                 )
+            production_offer_list_plans = {
+                role: connection.scalar(
+                    text(
+                        "EXPLAIN (ANALYZE, BUFFERS, VERBOSE, FORMAT JSON) SELECT * FROM offers WHERE tenant_id=:tenant AND status='pending_approval' ORDER BY id LIMIT 26"
+                    ),
+                    params,
+                )
+                for role, connection in (("baseline", owner), ("rls", runtime))
+            }
         artifact = dict(
+            host_load_before=host_load_before,
+            host_load_after=os.getloadavg(),
+            production_offer_list_plans=production_offer_list_plans,
             commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
             postgres=version,
             machine=platform.platform(),

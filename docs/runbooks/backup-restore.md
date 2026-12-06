@@ -127,7 +127,9 @@ Verified on 2026-11-24 against `docker-compose.yml` at `db1f7bc` (Docker 29.4, C
 ### Tenant RLS policy rollback
 
 Migration `d211a001` adds policies and functions, without changing stored rows or
-columns. Running `alembic downgrade -1` as the migrator removes those policies,
+columns. At head `d211a002`, `alembic downgrade -1` removes only the inbox index
+and retains RLS. Running `alembic downgrade d210a001` as the migrator removes both
+DUTH-211 revisions, including those policies,
 disables RLS, and removes both lookup functions. Re-upgrade restores isolation.
 For a full rollback, stop the API, downgrade, then start the previous API release.
 The new calendar adapter requires the lookup function and cannot keep serving

@@ -247,7 +247,7 @@ def test_policy_migration_roundtrip_retains_data(graph, monkeypatch):
     monkeypatch.setenv("MIGRATION_DATABASE_URL", setup.url.render_as_string(hide_password=False))
     config = Config()
     config.set_main_option("script_location", "migrations")
-    command.downgrade(config, "-1")
+    command.downgrade(config, "d210a001")
     with setup.connect() as c:
         assert c.scalar(text("SELECT count(*) FROM candidate_cases")) == 2
         assert not c.scalar(
@@ -427,3 +427,40 @@ def test_no_context_rejects_writes_and_unverified_request_is_empty(graph):
                 )
             )
         assert error.value.orig.sqlstate == "42501"
+
+
+def test_offer_inbox_index_roundtrip_preserves_rls_and_rows(graph, monkeypatch):
+    from sqlalchemy import inspect
+
+    setup, _, sessions, ids = graph
+    name = "ix_offers_tenant_status_id"
+
+    def index():
+        return next((i for i in inspect(setup).get_indexes("offers") if i["name"] == name), None)
+
+    def own_offers():
+        with sessions() as session:
+            bind_tenant(session, "rls-a")
+            return session.scalars(
+                text("SELECT id FROM offers WHERE status='pending_approval' ORDER BY id")
+            ).all()
+
+    assert index() is not None
+    assert index()["column_names"] == ["tenant_id", "status", "id"]
+    assert own_offers() == [ids["rls-a"]["offers"]]
+    monkeypatch.setenv("MIGRATION_DATABASE_URL", setup.url.render_as_string(hide_password=False))
+    config = Config()
+    config.set_main_option("script_location", "migrations")
+    command.downgrade(config, "-1")
+    assert index() is None
+    with setup.connect() as connection:
+        assert connection.execute(
+            text(
+                "SELECT relrowsecurity,relforcerowsecurity FROM pg_class WHERE oid='offers'::regclass"
+            )
+        ).one() == (True, True)
+        assert connection.scalar(text("SELECT count(*) FROM offers")) == 2
+    assert own_offers() == [ids["rls-a"]["offers"]]
+    command.upgrade(config, "head")
+    assert index()["column_names"] == ["tenant_id", "status", "id"]
+    assert own_offers() == [ids["rls-a"]["offers"]]

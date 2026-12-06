@@ -53,7 +53,40 @@ All times are milliseconds.
 [Raw samples, SQL, environment and full plans](DUTH-67-rls-samples.json) are
 committed for review. The benchmark exits 1 if any query exceeds the budget.
 
-## Query plan evidence and next investigation
+## Follow-up plan investigation
+
+Both role plans inline `app_current_tenant()` into `NULLIF(current_setting(...), '')`.
+The guard appears on a Result node with Actual Loops = 1, above the hash join,
+not as a function scan or a per-row function filter inside an index scan.
+Both roles estimate 40 joined rows versus 400 actual rows, use the same join
+order, and retain tenant index conditions on both tables. No RLS-only lost index
+condition or join-order regression was found.
+
+The old schema lacked an index matching the production single-table inbox's
+`tenant_id`, `status`, and `ORDER BY id LIMIT` shape. Revision `d211a002` adds
+`offers(tenant_id, status, id)`; it benefits both roles. The joined representative
+benchmark still prefers its hash join and sort, so its budget result must be
+measured separately; this is not evidence that the new index alone removes the
+original 38.61% gap. Candidate covering-index probes were not selected. An offer
+covering probe became an index-only scan after vacuuming but retained the hash
+join/sort; those extra indexes and vacuum changes are not shipped.
+
+[Diagnostic plans for both roles and all variants](DUTH-67-inbox-plan-diagnostics.json)
+are retained. These are single, cold EXPLAIN observations, not benchmark runs or
+statistical evidence of inherent RLS overhead. The host had a load average above
+20 with two logical CPUs during diagnosis. The once-only follow-up benchmark
+retains the original SQL, 200 samples, 50 warmups and 10% per-read gate, and adds
+both roles' plans plus host load to its artifact. No timing-method or planner
+settings are relaxed.
+
+The new index has its own upgrade / downgrade -1 / re-upgrade test, proving that
+rows and FORCE RLS remain intact when only the index is rolled back. The older
+policy roundtrip explicitly targets `d210a001` and still proves function/policy
+removal and restoration.
+
+## Original RLS plan excerpts
+
+
 
 The offer inbox plan uses ix_offers_tenant_id and
 ix_candidate_cases_tenant_id, with a hash join and top-N sort. Its additional RLS

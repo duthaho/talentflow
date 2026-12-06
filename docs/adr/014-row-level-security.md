@@ -81,7 +81,16 @@ CI must supply real role connections; missing PostgreSQL fails the RLS suite.
 The AC8 benchmark is manual and records per-query p50/p95 and plans in
 `docs/performance/DUTH-67-rls.md`; any p95 regression over 10% blocks acceptance.
 
-`alembic downgrade -1` drops the policies and functions and disables RLS without
+Migration `d211a002` adds `offers(tenant_id, status, id)` so a tenant/status inbox
+can read in cursor order and stop at its limit. The production offer-list query
+filters this table directly. The benchmark's joined query may still prefer a hash
+join and sort; index availability does not force a plan. This benefits both roles
+and does not change the RLS function or policies. Diagnostic candidate covering
+indexes were not selected and are not shipped. See the performance report for
+the measured result rather than attributing a budget change to an index blindly.
+
+`alembic downgrade -1` at `d211a002` removes only this index and retains RLS.
+`alembic downgrade d210a001` drops the policies and functions and disables RLS without
 changing rows or columns. Full rollback also restores the previous API release:
 the new calendar adapter requires the lookup function. Apply the migration before
 starting this API release. Re-upgrade restores it. Stage-1 role/grant settings
