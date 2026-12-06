@@ -266,3 +266,27 @@ Sort  (cost=104.40..104.41 rows=5 width=16) (actual time=1.046..1.047 rows=5 loo
 Planning Time: 0.130 ms
 Execution Time: 1.091 ms
 ```
+
+
+## Verification after the index change
+
+```text
+uv run ruff format --check .
+386 files already formatted
+uv run ruff check .
+All checks passed!
+CI=true uv run python -m pytest tests/integration/test_tenant_rls.py tests/architecture/test_tenant_context.py tests/integration/test_careers_migration.py tests/integration/test_offer_read.py --no-cov
+55 passed, 1 skipped, 2 warnings in 83.53s (0:01:23)
+uv run python -m pytest --maxfail=1 --durations=15
+Required test coverage of 85.0% reached. Total coverage: 89.57%
+923 passed, 32 skipped, 5 warnings in 3195.52s (0:53:15)
+docker build --tag talentflow:duth211-inbox-7ace .
+#15 DONE 183.9s
+```
+
+The full run supplied the real app/worker/migrator URLs and ran the required RLS
+suite without skips. Other skips remain the existing optional gates. Both the
+index-only and full-policy rollback paths passed. E2E was not rerun in this
+follow-up: the coordinator routed its pre-existing timing flake to DUTH-221 and
+requires that fix to merge before rebasing and repeating hiring on PR #79.
+AC8 remains blocked independently of that E2E dependency.
