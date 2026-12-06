@@ -3,8 +3,13 @@
 `web/e2e/hiring.spec.ts` runs Chromium against the production Compose web app,
 Keycloak, API, PostgreSQL, RabbitMQ, outbox relay and notification worker.
 `web/e2e/onboarding.spec.ts` also needs the onboarding worker, HRIS stub and the
-`employees` realm. It uses actual OIDC logins and
-browser forms; it does not mock API responses or inject session cookies.
+`employees` realm. Actor setup submits Keycloak's login form over HTTP through
+the real authorization-code/PKCE flow, follows the BFF callback and verifies
+the resulting identity through `/api/tf/v1/me`. Each actor gets a separate
+browser context and session, including the second recruiter. Cookies come from
+the real servers; no tokens, Redis records or API responses are fabricated.
+`web/e2e/authentication.spec.ts` separately exercises the browser login form and
+checks actor identity and cookie isolation. Workflow actions use browser forms.
 
 From the repository root:
 
@@ -109,6 +114,35 @@ Artifacts contain local demo login/session data; use only synthetic local data.
 The suite uses one worker to keep the workflow ordered and isolate Mailpit
 observations. It starts neither a development server nor its own infrastructure;
 Compose readiness and seed must finish before running it.
+
+## Hiring timeout regression (DUTH-221)
+
+The hiring scenario keeps its 120-second timeout and zero retries. Its actor
+sessions use HTTP rather than rendering Keycloak and clicking through login for
+every role. A worker fixture authenticates the five actor
+identities once and keeps their real `storageState` in memory. Each test restores
+the matching state into a fresh browser context; roles never share sessions.
+The recruiter navigates when creating the candidate;
+the manager and admin open their offer directly, avoiding unused interview-page
+renders. No session files are written. The BFF refreshes tokens normally during
+the long-running onboarding scenarios.
+The Mailpit page is created only after delivery is confirmed and closed in the
+test's `finally` block, rather than holding an unused default page throughout
+the hiring workflow. A `Hiring checkpoint` line reports elapsed time from the
+start of the scenario through the persisted Hired assertion, before email checks.
+Worker authentication precedes this measurement; the Playwright summary includes
+the overall run time. An `Actor authentication` line reports that setup separately.
+
+From `web/`, against a freshly seeded disposable stack, run:
+
+```sh
+npm run test:e2e -- hiring.spec.ts --grep "recruiter hires" --repeat-each=5 --retries=0
+npm run test:e2e
+```
+
+Keep every approval, permission, feedback, persisted-stage and Mailpit assertion
+when changing setup. The repeat command measures the original hiring path;
+the full suite also checks the dedicated browser login and session isolation.
 
 The test-only Compose override gives the API a 1,000-request/minute budget while
 keeping rate limiting enabled. All actors share the BFF container's source IP;

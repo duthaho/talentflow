@@ -1,26 +1,46 @@
 import { randomUUID } from "node:crypto";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
 
+import { signIn } from "./sign-in";
+
 type Actor = "recruiter" | "interviewer" | "manager" | "admin" | "other-recruiter";
+type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
 
 // Separate OIDC sessions are essential: a role must never inherit another role's cookies.
 // These contexts are lazy so the conflict scenario only starts the two actors it uses.
-export const test = base.extend<{ actor: (role: Actor) => Promise<Page> }>({
-  actor: async ({ browser, baseURL, contextOptions }, provide) => {
+// initialPath applies on first acquisition; null leaves navigation to the caller.
+export const test = base.extend<
+  { actor: (role: Actor, initialPath?: string | null) => Promise<Page> },
+  { actorSessions: Map<Actor, StorageState> }
+>({
+  actorSessions: [async ({ playwright }, provide, workerInfo) => {
+    const startedAt = performance.now();
+    const sessions = new Map<Actor, StorageState>();
+    for (const role of ["recruiter", "interviewer", "manager", "admin", "other-recruiter"] as const) {
+      const request = await playwright.request.newContext({ baseURL: workerInfo.project.use.baseURL });
+      try {
+        await signIn(request, role === "other-recruiter" ? "recruiter" : role);
+        sessions.set(role, await request.storageState());
+      } finally {
+        await request.dispose();
+      }
+    }
+    console.info(`Actor authentication: ${((performance.now() - startedAt) / 1000).toFixed(2)} s (five sessions per worker)`);
+    await provide(sessions);
+  }, { scope: "worker" }],
+  actor: async ({ browser, baseURL, contextOptions, actorSessions }, provide) => {
     const actors = new Map<Actor, { context: BrowserContext; page: Page }>();
     try {
-      await provide(async (role) => {
+      await provide(async (role, initialPath = "/interviews") => {
         const existing = actors.get(role);
         if (existing) return existing.page;
-        const context = await browser.newContext({ ...contextOptions, baseURL, timezoneId: "UTC", viewport: { width: 1440, height: 1000 } });
+        const context = await browser.newContext({ ...contextOptions, baseURL, storageState: actorSessions.get(role), timezoneId: "UTC", viewport: { width: 1440, height: 1000 } });
         const page = await context.newPage();
         actors.set(role, { context, page });
-        const username = role === "other-recruiter" ? "recruiter" : role;
-        await page.goto("/auth/login?returnTo=/interviews");
-        await page.getByLabel("Username or email").fill(`${username}@talentflow.local`);
-        await page.getByLabel("Password", { exact: true }).fill(process.env.DEMO_USER_PASSWORD ?? "dev-demo-password");
-        await page.getByRole("button", { name: "Sign In", exact: true }).click();
-        await expect(page).toHaveURL(`${baseURL}/interviews`);
+        if (initialPath !== null) {
+          await page.goto(initialPath);
+          await expect(page).toHaveURL(new URL(initialPath, baseURL).href);
+        }
         return page;
       });
     } finally {

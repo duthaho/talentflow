@@ -1,6 +1,7 @@
 import { test, expect, createCandidate, hireCandidate, moveCandidate } from "./fixtures";
 
-test("recruiter hires a candidate after interview feedback and two approvals, with email in Mailpit", async ({ actor, request, page: mailbox }) => {
+test("recruiter hires a candidate after interview feedback and two approvals, with email in Mailpit", async ({ actor, request, browser }) => {
+  const startedAt = performance.now();
   const mailpit = process.env.E2E_MAILPIT_URL ?? `http://localhost:${process.env.MAILPIT_PORT ?? "8025"}`;
   type Message = { ID: string; Subject: string; To: { Address: string }[] };
   async function messages(): Promise<Message[]> {
@@ -9,7 +10,7 @@ test("recruiter hires a candidate after interview feedback and two approvals, wi
     return (await response.json()).messages;
   }
   const baseline = new Set((await messages()).map((message) => message.ID));
-  const recruiter = await actor("recruiter");
+  const recruiter = await actor("recruiter", null);
   const candidate = await createCandidate(recruiter);
   await moveCandidate(recruiter, candidate.name, "screening", "Screening");
   await recruiter.goto("/interviews");
@@ -52,8 +53,7 @@ test("recruiter hires a candidate after interview feedback and two approvals, wi
   const offerId = new URL(recruiter.url()).searchParams.get("offer");
   expect(offerId).toBeTruthy();
 
-  const manager = await actor("manager");
-  await manager.goto(`/offers?offer=${offerId}`);
+  const manager = await actor("manager", `/offers?offer=${offerId}`);
   const managerOffer = manager.getByRole("dialog", { name: candidate.title, exact: true });
   await managerOffer.getByLabel(/Reason/).fill("Interview evidence supports the offer.");
   await managerOffer.getByRole("button", { name: "Approve", exact: true }).click();
@@ -64,8 +64,7 @@ test("recruiter hires a candidate after interview feedback and two approvals, wi
   await expect(recruiter.getByRole("region", { name: "Offer pending", exact: true }).getByText(candidate.name, { exact: true })).toBeVisible();
   await expect(recruiter.getByLabel(`Move ${candidate.name} to stage`).getByRole("option", { name: "Hired", exact: true })).toHaveCount(0);
 
-  const admin = await actor("admin");
-  await admin.goto(`/offers?offer=${offerId}`);
+  const admin = await actor("admin", `/offers?offer=${offerId}`);
   const adminOffer = admin.getByRole("dialog", { name: candidate.title, exact: true });
   await adminOffer.getByLabel(/Reason/).fill("Budget approved.");
   await adminOffer.getByRole("button", { name: "Approve", exact: true }).click();
@@ -76,6 +75,7 @@ test("recruiter hires a candidate after interview feedback and two approvals, wi
   await hireCandidate(recruiter, candidate.name);
   await recruiter.reload();
   await expect(recruiter.getByRole("region", { name: "Hired", exact: true }).getByText(candidate.name, { exact: true })).toBeVisible();
+  console.info(`Hiring checkpoint: ${((performance.now() - startedAt) / 1000).toFixed(2)} s`);
 
   // The worker delivers asynchronously. Check new mail for both approval actors,
   // without purging another run's inbox or accepting mail from an earlier run.
@@ -91,8 +91,15 @@ test("recruiter hires a candidate after interview feedback and two approvals, wi
     expect(detail.ok()).toBeTruthy();
     expect((await detail.json()).Text).toContain("decision: approved");
   }
-  await mailbox.goto(mailpit);
-  await expect(mailbox.getByText("TalentFlow offer approval update", { exact: true }).first()).toBeVisible();
+  // Own the mailbox page only while checking its UI, after the hiring work and
+  // delivery checks finish. Do not keep a default page alive across actor setup.
+  const mailbox = await browser.newPage();
+  try {
+    await mailbox.goto(mailpit);
+    await expect(mailbox.getByText("TalentFlow offer approval update", { exact: true }).first()).toBeVisible();
+  } finally {
+    await mailbox.close();
+  }
 });
 
 test("a stale candidate transition shows a conflict prompt and refreshes to the committed stage", async ({ actor }) => {
