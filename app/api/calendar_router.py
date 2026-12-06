@@ -1,3 +1,4 @@
+from hashlib import sha256
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -18,6 +19,7 @@ from app.modules.calendar.infrastructure.sqlalchemy_repository import SqlAlchemy
 from app.modules.identity.security import ActorContext, permissions_for, require_any
 from app.shared.database import SessionDep
 from app.shared.settings import Settings
+from app.shared.tenant_context import bind_tenant
 
 router = APIRouter(tags=["calendar"])
 
@@ -122,9 +124,14 @@ def list_calendar_subscriptions(
 @router.get("/v1/calendar-feeds/{token}.ics", name="calendar_feed", include_in_schema=False)
 def calendar_feed(token: str, request: Request, session: SessionDep) -> Response:
     settings: Settings = request.app.state.runtime_settings
+    repository = SqlAlchemyCalendarRepository(session)
+    tenant_id = repository.feed_tenant(sha256(token.encode()).hexdigest())
+    if tenant_id is None:
+        raise HTTPException(status_code=404, detail="Calendar feed not found")
+    bind_tenant(session, tenant_id)
     try:
         _, events = CalendarSubscriptionService(
-            SqlAlchemyCalendarRepository(session),
+            repository,
             lifetime_days=settings.calendar_subscription_lifetime_days,
         ).calendar_for_token(token)
     except CalendarSubscriptionNotFoundError as error:

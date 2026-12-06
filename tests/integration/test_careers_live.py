@@ -20,6 +20,7 @@ from app.modules.candidates.persistence import CandidateCase, CandidateConsent
 from app.modules.notifications.persistence import OutboxEvent
 from app.shared.rate_limit import RedisFixedWindowRateLimiter
 from app.shared.settings import Settings
+from app.shared.tenant_context import bind_tenant
 from tests.integration.test_public_careers import apply
 from tests.integration.test_tenant_rbac import bootstrap_tenant
 
@@ -89,6 +90,7 @@ def test_real_clamd_clean_pdf_docx_eicar_nested_bomb_and_down(tmp_path):
         app.state.runtime_settings.attachment_clamav_port = 1
         assert apply(context, {"email": "down@example.test"}).status_code == 503
         with app.state.session_factory() as session:
+            bind_tenant(session, tenant["id"])
             for model in (CandidateCase, CandidateConsent, Attachment):
                 assert session.scalar(select(func.count()).select_from(model)) == 2
         assert len(list(tmp_path.iterdir())) == 2
@@ -135,6 +137,7 @@ def test_postgres_synchronized_apply_race_one_case_no_orphan(tmp_path):
             results = list(executor.map(lambda _: apply(context), range(2)))
         assert [(r.status_code, r.json()) for r in results] == [(202, {"status": "received"})] * 2
         with app.state.session_factory() as session:
+            bind_tenant(session, tenant["id"])
             for model in (CandidateCase, CandidateConsent, Attachment):
                 assert (
                     session.scalar(
@@ -156,6 +159,7 @@ def test_postgres_synchronized_apply_race_one_case_no_orphan(tmp_path):
                 == 1
             )
         with app.state.session_factory() as session:
+            bind_tenant(session, tenant["id"])
             events = session.scalars(
                 select(OutboxEvent).where(OutboxEvent.tenant_id == tenant["id"])
             ).all()

@@ -1,0 +1,193 @@
+# DUTH-67 RLS benchmark — acceptance blocked
+
+The first measured run fails AC8: offer approval inbox p95 regressed **38.61%**,
+above the per-query 10% budget. This evidence is preserved; no repeated runs were
+used to select a passing result. The implementation must not advance to acceptance
+on these results.
+
+## Reproduction and method
+
+Run against disposable PostgreSQL with DATABASE_URL (app) and
+MIGRATION_DATABASE_URL (owner/migrator) supplied through the environment:
+
+```sh
+uv run python -m scripts.bench_rls --runs 200 --warmup 50 --cases-per-tenant 2000
+```
+
+The script creates a run-unique schema, applies all migrations, seeds synthetic
+10 tenants × 2,000 cases, plus 20,000 interviews, 20,000 offers and 20,000 audit
+rows, analyzes the data and drops only its own schema on exit. Audit rows are
+synthetic read-load fixtures, not a valid signed audit chain. Five representative
+queries include explicit tenant predicates, as production does. Identical results
+are asserted before timing. No forced planner options or disabled RLS are used.
+The baseline connects as talentflow_migrator (owner with BYPASSRLS), the runtime as
+talentflow_app with the production transaction context hook and FORCE RLS active.
+
+Each query has 50 warmups and 200 measured runs per role, alternating which role
+runs first. Concurrency is one measured read at a time. Timing uses
+perf_counter_ns and includes query execution and result materialization, excluding
+schema/seed setup, transaction/context setup and warmups. Percentiles use nearest
+rank; regression = 100 × (RLS p95 / baseline p95 − 1).
+
+Environment: PostgreSQL 17.12 Alpine, Python 3.13.18, Linux aarch64 Docker on a
+shared build host. Base commit: `77321ed` with the DUTH-211 implementation working
+tree applied. Full server version and CPU count are in the raw artifact. The
+container had default Docker CPU/memory allocation (2 logical CPUs reported by
+the benchmark process; Docker reports an 11.65 GiB memory ceiling). Other local verification was
+running on the same host: this adds scheduling noise and limits interpretation;
+it does not waive the failed acceptance threshold. An isolated repeat requires
+an explicit follow-up after investigating this failure, not selecting samples.
+
+## Results
+
+All times are milliseconds.
+
+| Read | Baseline p50 | RLS p50 | Baseline p95 | RLS p95 | p95 delta | Result |
+|---|---:|---:|---:|---:|---:|---|
+| pipeline_board | 1.240 | 1.249 | 4.804 | 4.504 | -6.25% | within budget |
+| candidate_timeline | 1.627 | 1.199 | 5.698 | 5.006 | -12.14% | within budget |
+| interview_list | 2.940 | 3.408 | 10.740 | 10.769 | +0.27% | within budget |
+| offer_approval_inbox | 1.934 | 2.052 | 4.047 | 5.610 | +38.61% | BLOCKED |
+| reporting_funnel | 1.210 | 1.268 | 3.372 | 3.242 | -3.84% | within budget |
+
+[Raw samples, SQL, environment and full plans](DUTH-67-rls-samples.json) are
+committed for review. The benchmark exits 1 if any query exceeds the budget.
+
+## Query plan evidence and next investigation
+
+The offer inbox plan uses ix_offers_tenant_id and
+ix_candidate_cases_tenant_id, with a hash join and top-N sort. Its additional RLS
+check is a one-time filter. Tenant index access is retained, so this run does not
+establish a lost-index root cause. Compare baseline and RLS planning/execution
+time and scheduling variance on an otherwise idle host before proposing an index
+or changing query shape. The pipeline board chooses its primary-key ordering
+index with tenant filtering; detail uses the candidate PK and tenant/aggregate
+audit index; the remaining three reads use tenant indexes. No test disables
+sequential scans to manufacture index use.
+
+### pipeline_board
+
+```text
+Limit  (cost=0.29..81.02 rows=26 width=51) (actual time=0.033..0.073 rows=26 loops=1)
+  Buffers: shared hit=5
+  ->  Result  (cost=0.29..1242.29 rows=400 width=51) (actual time=0.032..0.070 rows=26 loops=1)
+        One-Time Filter: (NULLIF(current_setting('app.tenant_id'::text, true), ''::text) = 'bench-0'::text)
+        Buffers: shared hit=5
+        ->  Index Scan using candidate_cases_pkey on candidate_cases  (cost=0.29..1242.29 rows=400 width=51) (actual time=0.028..0.063 rows=26 loops=1)
+              Filter: (((tenant_id)::text = 'bench-0'::text) AND ((stage)::text = 'applied'::text))
+              Rows Removed by Filter: 100
+              Buffers: shared hit=5
+Planning Time: 0.141 ms
+Execution Time: 0.101 ms
+```
+
+### candidate_timeline
+
+```text
+Limit  (cost=16.77..16.77 rows=1 width=80) (actual time=0.056..0.057 rows=1 loops=1)
+  Buffers: shared hit=7
+  ->  Sort  (cost=16.77..16.77 rows=1 width=80) (actual time=0.055..0.056 rows=1 loops=1)
+        Sort Key: a.created_at, a.id
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=7
+        ->  Result  (cost=0.71..16.76 rows=1 width=80) (actual time=0.048..0.050 rows=1 loops=1)
+              One-Time Filter: (NULLIF(current_setting('app.tenant_id'::text, true), ''::text) = 'bench-0'::text)
+              Buffers: shared hit=7
+              ->  Nested Loop Left Join  (cost=0.71..16.76 rows=1 width=80) (actual time=0.044..0.046 rows=1 loops=1)
+                    Buffers: shared hit=7
+                    ->  Index Scan using candidate_cases_pkey on candidate_cases c  (cost=0.29..8.31 rows=1 width=45) (actual time=0.024..0.024 rows=1 loops=1)
+                          Index Cond: ((id)::text = 'bench-0-case-00000'::text)
+                          Filter: ((tenant_id)::text = 'bench-0'::text)
+                          Buffers: shared hit=3
+                    ->  Result  (cost=0.41..8.43 rows=1 width=70) (actual time=0.019..0.020 rows=1 loops=1)
+                          One-Time Filter: (NULLIF(current_setting('app.tenant_id'::text, true), ''::text) = 'bench-0'::text)
+                          Buffers: shared hit=4
+                          ->  Index Scan using ix_audit_events_tenant_aggregate_created on audit_events a  (cost=0.41..8.43 rows=1 width=70) (actual time=0.017..0.018 rows=1 loops=1)
+                                Index Cond: (((tenant_id)::text = 'bench-0'::text) AND ((aggregate_type)::text = 'candidate_case'::text) AND ((aggregate_id)::text = 'bench-0-case-00000'::text))
+                                Buffers: shared hit=4
+Planning Time: 0.273 ms
+Execution Time: 0.138 ms
+```
+
+### interview_list
+
+```text
+Limit  (cost=211.53..211.60 rows=26 width=52) (actual time=2.511..2.516 rows=26 loops=1)
+  Buffers: shared hit=81
+  ->  Sort  (cost=211.53..212.03 rows=200 width=52) (actual time=2.510..2.513 rows=26 loops=1)
+        Sort Key: i.scheduled_at, i.id
+        Sort Method: top-N heapsort  Memory: 28kB
+        Buffers: shared hit=81
+        ->  Result  (cost=119.58..205.83 rows=200 width=52) (actual time=0.995..2.162 rows=2000 loops=1)
+              One-Time Filter: (NULLIF(current_setting('app.tenant_id'::text, true), ''::text) = 'bench-0'::text)
+              Buffers: shared hit=81
+              ->  Hash Join  (cost=119.58..205.83 rows=200 width=52) (actual time=0.991..1.960 rows=2000 loops=1)
+                    Hash Cond: ((i.candidate_case_id)::text = (c.id)::text)
+                    Buffers: shared hit=81
+                    ->  Index Scan using ix_interviews_tenant_id on interviews i  (cost=0.29..81.29 rows=2000 width=59) (actual time=0.019..0.322 rows=2000 loops=1)
+                          Index Cond: ((tenant_id)::text = 'bench-0'::text)
+                          Buffers: shared hit=34
+                    ->  Hash  (cost=94.29..94.29 rows=2000 width=47) (actual time=0.952..0.952 rows=2000 loops=1)
+                          Buckets: 2048  Batches: 1  Memory Usage: 171kB
+                          Buffers: shared hit=47
+                          ->  Index Scan using ix_candidate_cases_tenant_id on candidate_cases c  (cost=0.29..94.29 rows=2000 width=47) (actual time=0.015..0.429 rows=2000 loops=1)
+                                Index Cond: ((tenant_id)::text = 'bench-0'::text)
+                                Buffers: shared hit=47
+Planning:
+  Buffers: shared hit=12
+Planning Time: 0.424 ms
+Execution Time: 2.663 ms
+```
+
+### offer_approval_inbox
+
+```text
+Limit  (cost=193.90..193.96 rows=26 width=47) (actual time=1.499..1.503 rows=26 loops=1)
+  Buffers: shared hit=83
+  ->  Sort  (cost=193.90..194.00 rows=40 width=47) (actual time=1.498..1.500 rows=26 loops=1)
+        Sort Key: o.id
+        Sort Method: top-N heapsort  Memory: 28kB
+        Buffers: shared hit=83
+        ->  Result  (cost=93.58..192.83 rows=40 width=47) (actual time=0.674..1.374 rows=400 loops=1)
+              One-Time Filter: (NULLIF(current_setting('app.tenant_id'::text, true), ''::text) = 'bench-0'::text)
+              Buffers: shared hit=83
+              ->  Hash Join  (cost=93.58..192.83 rows=40 width=47) (actual time=0.670..1.328 rows=400 loops=1)
+                    Hash Cond: ((c.id)::text = (o.candidate_case_id)::text)
+                    Buffers: shared hit=83
+                    ->  Index Scan using ix_candidate_cases_tenant_id on candidate_cases c  (cost=0.29..94.29 rows=2000 width=37) (actual time=0.015..0.390 rows=2000 loops=1)
+                          Index Cond: ((tenant_id)::text = 'bench-0'::text)
+                          Buffers: shared hit=47
+                    ->  Hash  (cost=88.29..88.29 rows=400 width=64) (actual time=0.644..0.645 rows=400 loops=1)
+                          Buckets: 1024  Batches: 1  Memory Usage: 47kB
+                          Buffers: shared hit=36
+                          ->  Index Scan using ix_offers_tenant_id on offers o  (cost=0.29..88.29 rows=400 width=64) (actual time=0.016..0.495 rows=400 loops=1)
+                                Index Cond: ((tenant_id)::text = 'bench-0'::text)
+                                Filter: ((status)::text = 'pending_approval'::text)
+                                Rows Removed by Filter: 1600
+                                Buffers: shared hit=36
+Planning:
+  Buffers: shared hit=12
+Planning Time: 0.463 ms
+Execution Time: 1.602 ms
+```
+
+### reporting_funnel
+
+```text
+Sort  (cost=104.40..104.41 rows=5 width=16) (actual time=1.046..1.047 rows=5 loops=1)
+  Sort Key: stage
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=47
+  ->  HashAggregate  (cost=104.29..104.34 rows=5 width=16) (actual time=1.026..1.027 rows=5 loops=1)
+        Group Key: stage
+        Batches: 1  Memory Usage: 24kB
+        Buffers: shared hit=47
+        ->  Result  (cost=0.29..94.29 rows=2000 width=8) (actual time=0.032..0.646 rows=2000 loops=1)
+              One-Time Filter: (NULLIF(current_setting('app.tenant_id'::text, true), ''::text) = 'bench-0'::text)
+              Buffers: shared hit=47
+              ->  Index Scan using ix_candidate_cases_tenant_id on candidate_cases  (cost=0.29..94.29 rows=2000 width=8) (actual time=0.028..0.463 rows=2000 loops=1)
+                    Index Cond: ((tenant_id)::text = 'bench-0'::text)
+                    Buffers: shared hit=47
+Planning Time: 0.130 ms
+Execution Time: 1.091 ms
+```

@@ -286,8 +286,20 @@ The local realm's `tenant_id` mapper is hardcoded only for its single demo tenan
 - A context owns mapped records in `app/modules/<context>/infrastructure/models.py`. Its `persistence.py` publishes only the records that an explicitly allow-listed cross-context dependency needs. The allow-list covers transactional audit writes, identity membership lookup, ownership validation, notification recipient/outbox handling, retention purge, and Reporting's CQRS-lite projection; all other cross-context access uses an application port or an integration event.
 - PostgreSQL is the system of record; tests run on SQLite, CI also applies migrations to PostgreSQL.
 - The audit timeline uses a `CaseTimelineReader` application port. Its SQLAlchemy adapter has read-only access to candidate existence and attachment ids, with tenant predicates on both the audit rows and attachment subquery. The application handler decodes cursors, assembles pages and applies the metadata allowlist; routers map permissions, errors and response models. Candidate detail and retention reads likewise go through their module repository ports.
-- Schema changes go through Alembic (`migrations/versions/`) with expand/contract compatibility. The app creates tables only outside production.
+- Schema changes go through Alembic (`migrations/versions/`) with expand/contract compatibility. The app creates tables only on SQLite; PostgreSQL startup relies on migrations.
 - Database constraints back the invariants: tenant-unique candidate email, one feedback per interview, one decision per approval step, unique outbox materialization.
+
+PostgreSQL adds a second tenant boundary through ENABLE + FORCE RLS on all 29
+tenant-owned tables, including audit chain heads. The API uses `talentflow_app`
+(NOBYPASSRLS, DML only); migrations/seed use the owning `talentflow_migrator`
+(BYPASSRLS); workers use `talentflow_worker` (BYPASSRLS, DML only). The role is the
+audit identity; application_name labels its worker. The API factory sets bound,
+transaction-local context on every begin. Membership validation precedes request
+context; public careers bind the resolved slug, calendar feeds use a narrow
+SECURITY DEFINER hash lookup, and bootstrap binds the newly generated tenant.
+Missing context sees no tenant rows. Global tenants/users remain outside RLS.
+See [ADR 014: tenant RLS](adr/014-row-level-security.md) and the
+[performance report](performance/DUTH-67-rls.md) for residual risks and limits.
 
 ## 10. Operations (local)
 
