@@ -405,3 +405,213 @@ def test_provision_cli_selects_only_existing_tenants(monkeypatch, tmp_path):
         pii_keys.main()
     assert called == [tenant]
     sessions.kw["bind"].dispose()
+
+
+@pytest.mark.parametrize(
+    "configuration",
+    [
+        {"mount": "../sys"},
+        {"hmac_version": 0},
+        {"timeout": 0},
+        {"timeout": 3},
+        {"token": "synthetic-token", "role_id": "role", "secret_id": "secret"},
+    ],
+)
+def test_adapter_rejects_invalid_configuration_before_connecting(configuration):
+    with pytest.raises(ValueError):
+        OpenBaoKeyService(address="http://bao.test", **configuration)
+
+
+def test_authentication_renews_or_relogs_before_accessing_keys(tenant):
+    paths = []
+
+    def handler(request):
+        paths.append(request.url.path)
+        if request.url.path.endswith("renew-self"):
+            assert request.headers["X-Vault-Token"] == "old-token"
+            return httpx.Response(403)
+        if request.url.path.endswith("login"):
+            return httpx.Response(
+                200, json={"auth": {"client_token": "replacement-token", "lease_duration": 60}}
+            )
+        assert request.headers["X-Vault-Token"] == "replacement-token"
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    "plaintext": base64.b64encode(b"k" * 32).decode(),
+                    "ciphertext": "vault:v1:eA==",
+                }
+            },
+        )
+
+    service = OpenBaoKeyService(
+        address="http://bao.test",
+        role_id="role",
+        secret_id="secret",
+        transport=httpx.MockTransport(handler),
+    )
+    service._token, service._expires_at = "old-token", float("inf")
+    try:
+        assert service.generate_dek(tenant).plaintext == b"k" * 32
+        assert paths[:2] == ["/v1/auth/token/renew-self", "/v1/auth/approle/login"]
+        assert len(paths) == 3
+    finally:
+        service.close()
+
+
+@pytest.mark.parametrize(
+    "auth",
+    [
+        {},
+        {"lease_duration": 0},
+        {"lease_duration": 3601},
+        {"lease_duration": "invalid"},
+        {"lease_duration": 60},
+    ],
+)
+def test_invalid_login_response_fails_closed_without_a_key_request(tenant, auth):
+    requests = []
+
+    def handler(request):
+        requests.append(request.url.path)
+        return httpx.Response(200, json={"auth": auth})
+
+    service = OpenBaoKeyService(
+        address="http://bao.test",
+        role_id="role",
+        secret_id="secret",
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        with pytest.raises(KeyServiceUnavailable) as error:
+            service.generate_dek(tenant)
+        assert error.value.__cause__ is None and error.value.__suppress_context__
+        assert requests == ["/v1/auth/approle/login"]
+    finally:
+        service.close()
+
+
+def test_missing_authentication_never_sends_a_key_request(tenant):
+    def unexpected(request):
+        pytest.fail("Key request sent without credentials")
+
+    service = OpenBaoKeyService(
+        address="http://bao.test", transport=httpx.MockTransport(unexpected)
+    )
+    try:
+        with pytest.raises(KeyServiceUnavailable):
+            service.generate_dek(tenant)
+    finally:
+        service.close()
+
+
+@pytest.mark.parametrize(
+    "operation,data",
+    [
+        ("rewrap", {"batch_results": [{}]}),
+        ("blind_index", {"batch_results": [{"hmac": "other:v1:eA=="}]}),
+        ("blind_index", {"batch_results": [{"hmac": "vault:v2:eA=="}]}),
+        ("blind_index", {"batch_results": [{}]}),
+        ("blind_index", {"batch_results": [{"hmac": "vault:v1:eA=="}]}),
+        ("kek_versions", {}),
+        ("kek_versions", {"latest_version": "invalid", "min_decryption_version": 1}),
+    ],
+)
+def test_malformed_key_responses_never_return_partial_results(tenant, operation, data):
+    service = adapter(lambda request: httpx.Response(200, json={"data": data}))
+    try:
+        args = (
+            []
+            if operation == "kek_versions"
+            else [[b"name\x1fsynthetic"] if operation == "blind_index" else ["vault:v1:eA=="]]
+        )
+        with pytest.raises(PiiIntegrityError) as error:
+            getattr(service, operation)(tenant, *args)
+        assert error.value.__cause__ is None and error.value.__suppress_context__
+    finally:
+        service.close()
+
+
+@pytest.mark.parametrize("delete_effective", [True, False])
+def test_destroy_requires_confirmed_absence_of_both_keys(tenant, delete_effective):
+    remaining = set(key_names(tenant))
+
+    def handler(request):
+        name = request.url.path.split("/")[4]
+        if request.method == "POST":
+            assert request.url.path.endswith("/config")
+            assert json.loads(request.content) == {"deletion_allowed": True}
+            return httpx.Response(204)
+        if request.method == "DELETE":
+            if delete_effective:
+                remaining.remove(name)
+            return httpx.Response(204)
+        return httpx.Response(200, json={"data": {}}) if name in remaining else httpx.Response(404)
+
+    service = adapter(handler)
+    try:
+        if delete_effective:
+            service.destroy_tenant_keys(tenant)
+            assert not remaining
+        else:
+            with pytest.raises(KeyServiceUnavailable):
+                service.destroy_tenant_keys(tenant)
+            assert remaining == set(key_names(tenant))
+        with pytest.raises(ValueError):
+            service.retire_kek_versions(tenant, 0)
+    finally:
+        service.close()
+
+
+@pytest.mark.parametrize("failure", [None, KeyDestroyed, PiiIntegrityError, KeyServiceUnavailable])
+def test_provision_path_always_closes_privileged_client(tenant, monkeypatch, failure):
+    from app.shared.crypto import factory
+
+    calls = []
+
+    class Provision:
+        def provision_tenant_keys(self, tenant_id):
+            calls.append(tenant_id)
+            if failure:
+                raise failure() from None
+
+        def close(self):
+            calls.append("closed")
+
+    def build(settings, *, provision):
+        assert provision
+        return Provision()
+
+    monkeypatch.setattr(factory, "build_key_service", build)
+    if failure:
+        with pytest.raises(KeyServiceUnavailable):
+            factory.provision_new_tenant(Settings(key_service_backend="openbao"), None, tenant)
+    else:
+        factory.provision_new_tenant(Settings(key_service_backend="openbao"), None, tenant)
+    assert calls == [tenant, "closed"]
+
+
+def test_worker_probes_keep_liveness_metrics_and_dependency_status_distinct():
+    from app.shared.worker_runtime import WorkerProbeServer, WorkerStatus
+
+    state = WorkerStatus(ready=True)
+    probe = WorkerProbeServer(state, host="127.0.0.1", port=0, key_service_check=lambda: None)
+    probe.start()
+    try:
+        with httpx.Client(base_url=f"http://127.0.0.1:{probe._server.server_port}") as client:
+            assert client.get("/health/live").status_code == 200
+            assert client.get("/health/ready").json() == {
+                "status": "ok",
+                "checks": {"key_service": "up"},
+            }
+            metrics = client.get("/metrics")
+            assert metrics.status_code == 200 and "talentflow_key_service_up" in metrics.text
+            assert client.get("/unmapped").status_code == 404
+            state.ready = False
+            assert client.get("/health/ready").status_code == 503
+            assert client.get("/health/live").status_code == 200
+            state.live = False
+            assert client.get("/health/live").status_code == 503
+    finally:
+        probe.close()
