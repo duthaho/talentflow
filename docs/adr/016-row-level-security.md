@@ -1,4 +1,4 @@
-# ADR 014: Row-Level Security for tenant isolation
+# ADR 016: Row-Level Security for tenant isolation
 
 Status: accepted (DUTH-67 approved plan). Implementation: DUTH-210 and DUTH-211.
 

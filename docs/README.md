@@ -30,8 +30,10 @@ Start with the [project README](../README.md) for what TalentFlow is, the quick 
 | [012](adr/012-static-marketing-site.md) | Static marketing site on Cloudflare Workers static assets, hash-only CSP, generated demo rules | Accepted |
 | [013](adr/013-tamper-evident-audit-chain.md) | Per-tenant tamper-evident audit chains | Accepted |
 | [014](adr/014-postgresql-19-upgrade.md) | PostgreSQL 19: wait for 19.1, then upgrade via a PG17/PG19 CI matrix | Proposed |
+| [015](adr/015-pii-envelope-encryption.md) | Candidate PII envelope encryption foundation | Accepted |
+| [016](adr/016-row-level-security.md) | PostgreSQL row-level tenant isolation | Accepted |
 
-New ADRs use the next number (015), the same header fields (status, date, issue) and sections (context, decision, consequences, rejected alternatives, revisit when). An ADR that is replaced gets the status `Superseded by ADR NNN` and is otherwise left unchanged.
+New ADRs use the next number (017), the same header fields (status, date, issue) and sections (context, decision, consequences, rejected alternatives, revisit when). An ADR that is replaced gets the status `Superseded by ADR NNN` and is otherwise left unchanged.
 
 ## Runbooks
 

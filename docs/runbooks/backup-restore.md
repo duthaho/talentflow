@@ -137,4 +137,4 @@ feeds after that function is removed. This leaves the stage-1 role grants intact
 The API still uses only the app URL;
 never restore using app or worker credentials. After a restore, run the required
 `tests/integration/test_tenant_rls.py` suite with the app, worker and migration URL
-settings against disposable restored data. See [ADR 014: RLS](../adr/014-row-level-security.md).
+settings against disposable restored data. See [ADR 016: RLS](../adr/016-row-level-security.md).

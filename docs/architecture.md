@@ -298,7 +298,7 @@ transaction-local context on every begin. Membership validation precedes request
 context; public careers bind the resolved slug, calendar feeds use a narrow
 SECURITY DEFINER hash lookup, and bootstrap binds the newly generated tenant.
 Missing context sees no tenant rows. Global tenants/users remain outside RLS.
-See [ADR 014: tenant RLS](adr/014-row-level-security.md) and the
+See [ADR 016: tenant RLS](adr/016-row-level-security.md) and the
 [performance report](performance/DUTH-67-rls.md) for residual risks and limits.
 
 ## 10. Operations (local)
