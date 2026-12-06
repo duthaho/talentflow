@@ -7,14 +7,14 @@ from sqlalchemy import create_engine, text
 
 
 def test_expand_upgrade_and_disposable_downgrade():
-    url = os.getenv("ONBOARDING_TEST_DATABASE_URL")
+    url = os.getenv("MIGRATION_DATABASE_URL")
     if not url:
         pytest.skip("disposable PostgreSQL required")
     engine = create_engine(url)
     schema = "migration_" + uuid4().hex
     with engine.begin() as c:
         c.execute(text(f"CREATE SCHEMA {schema}"))
-    env = {**os.environ, "DATABASE_URL": url, "PGOPTIONS": "-csearch_path=" + schema}
+    env = {**os.environ, "MIGRATION_DATABASE_URL": url, "PGOPTIONS": "-csearch_path=" + schema}
 
     def migrate(*args):
         result = subprocess.run(

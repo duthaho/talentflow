@@ -8,6 +8,16 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import Session
 
 from app.shared.system_users import ensure_system_users
+from tests.postgres import isolated_schema
+
+
+@pytest.fixture
+def migration_database(database_url):
+    if database_url:
+        with isolated_schema(database_url) as (setup, _):
+            yield setup.url.render_as_string(hide_password=False)
+    else:
+        yield None
 
 
 @pytest.mark.parametrize(
@@ -25,14 +35,15 @@ from app.shared.system_users import ensure_system_users
     ],
 )
 def test_expand_source_default_consent_nullable_and_downgrade_keeps_system_user(
-    tmp_path, monkeypatch, database_url
+    tmp_path, monkeypatch, database_url, migration_database
 ):
-    url = database_url or f"sqlite:///{tmp_path / 'careers.db'}"
-    monkeypatch.setenv("DATABASE_URL", url)
+    url = migration_database or f"sqlite:///{tmp_path / 'careers.db'}"
+    monkeypatch.setenv("MIGRATION_DATABASE_URL", url)
     config = Config()
     config.set_main_option("script_location", "migrations")
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["d70a002"]
+    assert script.get_heads() == ["d210a001"]
+    assert script.get_revision("d210a001").down_revision == "d70a002"
     assert script.get_revision("d70a002").down_revision == "d70a001"
     assert script.get_revision("d70a001").down_revision == "d64a001"
     assert script.get_revision("d65a001").down_revision == "d127a001"

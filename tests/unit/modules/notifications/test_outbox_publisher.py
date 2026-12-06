@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.modules.notifications.application.event_consumer import NotificationConsumer, decode_event
 from app.modules.notifications.application.outbox_publisher import OutboxPublisher
-from app.shared.database import build_session_factory
+from app.shared.database import DatabaseRole, DatabaseWorker, build_session_factory
 from app.shared.events import envelope
 from app.shared.models import Base, InboxMessage, NotificationDelivery, OutboxEvent
 
@@ -43,7 +43,9 @@ class Broker:
 
 @pytest.fixture
 def storage():
-    sessions = build_session_factory("sqlite://")
+    sessions = build_session_factory(
+        "sqlite://", role=DatabaseRole.WORKER, worker=DatabaseWorker.OUTBOX_RELAY
+    )
     Base.metadata.create_all(sessions.kw["bind"])
     with sessions.begin() as session:
         for _ in range(2):

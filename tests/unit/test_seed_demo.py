@@ -13,7 +13,7 @@ def test_seed_database_publishes_two_requisitions_idempotently(tmp_path, monkeyp
     from app.shared.models import Requisition
 
     url = f"sqlite:///{tmp_path / 'seed.db'}"
-    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("MIGRATION_DATABASE_URL", url)
     engine = create_engine(url)
     Base.metadata.create_all(engine)
     seed_demo.seed_database()

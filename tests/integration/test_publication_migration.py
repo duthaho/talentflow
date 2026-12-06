@@ -7,7 +7,7 @@ def test_existing_requisitions_default_unpublished_and_downgrade_preserves_rows(
     tmp_path, monkeypatch
 ):
     url = f"sqlite:///{tmp_path / 'migration.db'}"
-    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("MIGRATION_DATABASE_URL", url)
     config = Config()
     config.set_main_option("script_location", "migrations")
     command.upgrade(config, "d59a001")

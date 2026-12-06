@@ -1,10 +1,12 @@
-from typing import Literal
+from typing import ClassVar, Literal
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 
 class Settings(BaseSettings):
+    database_role: ClassVar[str] = "talentflow_app"
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
     )
@@ -175,7 +177,15 @@ class Settings(BaseSettings):
             self.webhook_allow_http or self.webhook_private_network_allowlist
         ):
             raise ValueError("Production forbids private webhook egress and HTTP")
+        if self.app_env == "production":
+            url = make_url(self.database_url)
+            if url.username != self.database_role:
+                raise ValueError(f"Production requires DATABASE_URL user {self.database_role}")
+            password = url.password or ""
+            if (
+                not password
+                or password.lower().startswith(("dev-", "placeholder", "changeme"))
+                or password.lower() in {"password", "talentflow", "pass", "ci-password"}
+            ):
+                raise ValueError("Production forbids placeholder database passwords")
         return self
-
-
-settings = Settings()

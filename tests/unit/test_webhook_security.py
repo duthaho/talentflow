@@ -196,7 +196,7 @@ def production(**changes):
     return Settings(
         app_env="production",
         auth_mode="oidc_jwt",
-        database_url="postgresql+psycopg://test@db/db",
+        database_url="postgresql+psycopg://talentflow_app:local-production-test@db/db",
         cors_allowed_origins="https://console.example",
         oidc_issuer="https://issuer.example",
         oidc_audience="api",

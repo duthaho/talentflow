@@ -7,11 +7,11 @@ from app.modules.notifications.application.outbox_publisher import OutboxPublish
 
 # Register the FK targets even when this entrypoint runs outside the API process.
 from app.modules.organization.persistence import Tenant, User  # noqa: F401
-from app.shared.database import build_session_factory
+from app.shared.database import DatabaseRole, DatabaseWorker, build_session_factory
 from app.shared.observability import configure_logging, configure_telemetry
 from app.shared.rabbitmq import RabbitBroker
-from app.shared.settings import settings
 from app.shared.worker_runtime import WorkerLoop
+from app.shared.worker_settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,9 @@ logger = logging.getLogger(__name__)
 def main() -> None:
     configure_telemetry(settings)
     configure_logging()
-    sessions = build_session_factory(settings.database_url)
+    sessions = build_session_factory(
+        settings.database_url, role=DatabaseRole.WORKER, worker=DatabaseWorker.OUTBOX_RELAY
+    )
     broker = RabbitBroker(settings.rabbitmq_url.get_secret_value())
     publisher = OutboxPublisher(sessions, broker, batch_size=settings.outbox_batch_size)
 

@@ -27,6 +27,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
+      POSTGRES_PASSWORD: local-ci-bootstrap
       COMPOSE_PROJECT_NAME: onboarding-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,6 +45,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
+      POSTGRES_PASSWORD: local-ci-bootstrap
       COMPOSE_PROJECT_NAME: hiring-e2e-${{ github.run_id }}-${{ github.run_attempt }}
       COMPOSE_FILE: docker-compose.yml:docker-compose.e2e.yml
       POSTGRES_PORT: 25432
@@ -71,6 +73,7 @@ jobs:
       - name: Start the real hiring stack, including the relay, email, webhook and onboarding workers
         run: |
           docker compose up --detach --build --wait api web outbox-relay notification-worker webhook-worker webhook-demo onboarding-worker
+          docker compose run --rm db-bootstrap
           make seed
       - name: Run hiring, stale-version, webhook and onboarding browser scenarios
         run: npm run test:e2e
@@ -129,12 +132,12 @@ jobs:
         image: postgres:17.12-alpine
         env:
           POSTGRES_DB: talentflow
-          POSTGRES_USER: talentflow
+          POSTGRES_USER: postgres
           POSTGRES_PASSWORD: ci-password
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U talentflow -d talentflow"
+          --health-cmd "pg_isready -U postgres -d talentflow"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 20
@@ -148,10 +151,21 @@ jobs:
           --health-timeout 3s
           --health-retries 20
     env:
-      ONBOARDING_TEST_DATABASE_URL: postgresql+psycopg://talentflow:ci-password@localhost:5432/talentflow
-      DUTH59_TEST_POSTGRES_URL: postgresql+psycopg://talentflow:ci-password@localhost:5432/talentflow
+      POSTGRES_APP_PASSWORD: local-ci-app
+      POSTGRES_WORKER_PASSWORD: local-ci-worker
+      POSTGRES_MIGRATOR_PASSWORD: local-ci-migrator
+      MIGRATION_DATABASE_URL: postgresql+psycopg://talentflow_migrator:local-ci-migrator@localhost:5432/talentflow
+      WORKER_DATABASE_URL: postgresql+psycopg://talentflow_worker:local-ci-worker@localhost:5432/talentflow
+      ONBOARDING_TEST_DATABASE_URL: postgresql+psycopg://talentflow_worker:local-ci-worker@localhost:5432/talentflow
+      DUTH70_TEST_POSTGRES_URL: postgresql+psycopg://talentflow_worker:local-ci-worker@localhost:5432/talentflow
+      DUTH62_TEST_DATABASE_URL: postgresql+psycopg://talentflow_app:local-ci-app@localhost:5432/talentflow
+      PUBLICATION_TEST_DATABASE_URL: postgresql+psycopg://talentflow_app:local-ci-app@localhost:5432/talentflow
+      CAREERS_TEST_DATABASE_URL: postgresql+psycopg://talentflow_app:local-ci-app@localhost:5432/talentflow
+      CAREERS_MIGRATION_DATABASE_URL: postgresql+psycopg://talentflow_migrator:local-ci-migrator@localhost:5432/talentflow
+      CAREERS_TEST_REDIS_URL: redis://localhost:6379/7
+      DUTH59_TEST_POSTGRES_URL: postgresql+psycopg://talentflow_worker:local-ci-worker@localhost:5432/talentflow
       DUTH59_TEST_RABBITMQ_URL: amqp://talentflow:talentflow@localhost:5672/%2Ftalentflow
-      DATABASE_URL: postgresql+psycopg://talentflow:ci-password@localhost:5432/talentflow
+      DATABASE_URL: postgresql+psycopg://talentflow_app:local-ci-app@localhost:5432/talentflow
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -163,6 +177,12 @@ jobs:
       - run: uv sync --all-groups --frozen
       - run: uv run ruff format --check .
       - run: uv run ruff check .
+      - name: Verify idempotent role bootstrap and old-volume guard
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: scripts/verify_database_bootstrap.sh
+      - run: uv run alembic upgrade head
+      - run: uv run alembic downgrade -1
       - run: uv run alembic upgrade head
       - run: uv run alembic current
       - run: uv run python -m pytest
@@ -206,12 +226,12 @@ jobs:
         image: postgres:17.12-alpine
         env:
           POSTGRES_DB: talentflow
-          POSTGRES_USER: talentflow
+          POSTGRES_USER: postgres
           POSTGRES_PASSWORD: ci-password
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U talentflow -d talentflow"
+          --health-cmd "pg_isready -U postgres -d talentflow"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 20
@@ -227,7 +247,12 @@ jobs:
     env:
       APP_ENV: production
       AUTH_MODE: oidc_jwt
-      DATABASE_URL: postgresql+psycopg://talentflow:ci-password@host.docker.internal:5432/talentflow
+      DATABASE_URL: postgresql+psycopg://talentflow_app:local-ci-app@host.docker.internal:5432/talentflow
+      MIGRATION_DATABASE_URL: postgresql+psycopg://talentflow_migrator:local-ci-migrator@host.docker.internal:5432/talentflow
+      WORKER_DATABASE_URL: postgresql+psycopg://talentflow_worker:local-ci-worker@host.docker.internal:5432/talentflow
+      POSTGRES_APP_PASSWORD: local-ci-app
+      POSTGRES_WORKER_PASSWORD: local-ci-worker
+      POSTGRES_MIGRATOR_PASSWORD: local-ci-migrator
       CORS_ALLOWED_ORIGINS: https://console.example.test
       OIDC_ISSUER: https://issuer.example.test
       OIDC_AUDIENCE: talentflow-api
@@ -249,13 +274,15 @@ jobs:
           printf 'WEBHOOK_SECRET_KEYS=ci:%s\nWEBHOOK_SECRET_ACTIVE_KEY_ID=ci\n' "$webhook_ci_key" >> "$GITHUB_ENV"
       - name: Build immutable candidate image
         run: docker build --tag talentflow:${{ github.sha }} .
+      - name: Bootstrap roles for the image smoke test
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: scripts/verify_database_bootstrap.sh
       - name: Apply migrations in the image
         run: >-
           docker run --rm --add-host host.docker.internal:host-gateway
+          --env MIGRATION_DATABASE_URL
           --env WEBHOOK_SECRET_KEYS --env WEBHOOK_SECRET_ACTIVE_KEY_ID
-          --env APP_ENV --env AUTH_MODE --env DATABASE_URL --env CORS_ALLOWED_ORIGINS
-          --env OIDC_ISSUER --env OIDC_AUDIENCE --env OIDC_JWKS_URL --env REDIS_URL
-          --env ATTACHMENT_STORAGE_ROOT --env ATTACHMENT_SCAN_MODE --env CALENDAR_PUBLIC_BASE_URL
           talentflow:${{ github.sha }} uv run alembic upgrade head
       - name: Run API and verify liveness/readiness
         run: |
@@ -274,7 +301,7 @@ jobs:
           docker run --rm --add-host host.docker.internal:host-gateway
           --env WORKER_RUN_ONCE=1
           --env WEBHOOK_SECRET_KEYS --env WEBHOOK_SECRET_ACTIVE_KEY_ID
-          --env APP_ENV --env AUTH_MODE --env DATABASE_URL --env CORS_ALLOWED_ORIGINS
+          --env APP_ENV --env AUTH_MODE --env WORKER_DATABASE_URL --env CORS_ALLOWED_ORIGINS
           --env OIDC_ISSUER --env OIDC_AUDIENCE --env OIDC_JWKS_URL --env REDIS_URL
           --env ATTACHMENT_STORAGE_ROOT --env ATTACHMENT_SCAN_MODE --env CALENDAR_PUBLIC_BASE_URL
           talentflow:${{ github.sha }} uv run python -m app.modules.notifications.application.run_outbox_publisher
@@ -307,6 +334,7 @@ jobs:
             api_port: 18000
             web_port: 13000
     env:
+      POSTGRES_PASSWORD: local-ci-bootstrap
       POSTGRES_PORT: ${{ matrix.postgres_port }}
       MAILPIT_PORT: ${{ matrix.mailpit_port }}
       KEYCLOAK_PORT: ${{ matrix.keycloak_port }}
@@ -323,7 +351,9 @@ jobs:
       - name: Start the local OIDC stack and seed demo data
         run: |
           docker compose up --detach --build --wait
+          docker compose run --rm db-bootstrap
           make seed
+          docker compose run --rm db-bootstrap
           make seed
       - name: Obtain all demo tokens and verify API authorization
         run: |
