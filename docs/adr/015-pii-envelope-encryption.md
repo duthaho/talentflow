@@ -1,6 +1,6 @@
 # ADR 015: Candidate PII envelope encryption foundation
 
-Status: proposed under the approved DUTH-68 plan. This release supplies the key
+Status: accepted under the approved DUTH-68 plan. This release supplies the key
 service; candidate ciphertext storage and crypto-shredding follow in DUTH-213–217.
 
 The P3/S3/P4 policy amendment and two residual Low risks were approved by
