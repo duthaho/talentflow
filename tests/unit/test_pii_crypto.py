@@ -376,11 +376,11 @@ def test_factory_scopes_credentials_and_sanitizes_files(monkeypatch, tmp_path):
 
 
 def test_provision_cli_selects_only_existing_tenants(monkeypatch, tmp_path):
-    from app.shared.database import Base, build_session_factory
+    from app.shared.database import Base, DatabaseRole, build_session_factory
     from app.workers import pii_keys
 
     settings = Settings(database_url=f"sqlite:///{tmp_path}/tenants.db")
-    sessions = build_session_factory(settings.database_url)
+    sessions = build_session_factory(settings.database_url, role=DatabaseRole.APP)
     Base.metadata.create_all(sessions.kw["bind"])
     tenant = str(uuid4())
     with sessions() as session:

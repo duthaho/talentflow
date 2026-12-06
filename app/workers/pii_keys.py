@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.modules.organization.persistence import Tenant
 from app.shared.crypto.factory import build_key_service
-from app.shared.database import build_session_factory
+from app.shared.database import DatabaseRole, build_session_factory
 from app.shared.settings import Settings
 
 
@@ -19,7 +19,8 @@ def main():
     args = parser.parse_args()
     settings = Settings()
     service = build_key_service(settings, provision=True)
-    sessions = build_session_factory(settings.database_url)
+    # This command reads tenant metadata only; it needs no worker bypass credential.
+    sessions = build_session_factory(settings.database_url, role=DatabaseRole.APP)
     try:
         with sessions() as session:
             query = select(Tenant.id)
