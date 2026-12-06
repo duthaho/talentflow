@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app.modules.notifications.application.event_consumer import NotificationConsumer
 from app.modules.notifications.application.outbox_publisher import OutboxPublisher
-from app.shared.database import build_session_factory
+from app.shared.database import DatabaseRole, DatabaseWorker, build_session_factory
 from app.shared.models import Base, InboxMessage, NotificationDelivery, OutboxEvent
 from app.shared.rabbitmq import RabbitBroker
 
@@ -25,7 +25,10 @@ def _kill_relay_after_confirm(url, db_url):
         os.kill(os.getpid(), signal.SIGKILL)
 
     broker.publish_event = kill_after_confirm
-    OutboxPublisher(build_session_factory(db_url), broker).publish_pending()
+    OutboxPublisher(
+        build_session_factory(db_url, role=DatabaseRole.WORKER, worker=DatabaseWorker.OUTBOX_RELAY),
+        broker,
+    ).publish_pending()
 
 
 @pytest.mark.skipif(
@@ -34,7 +37,9 @@ def _kill_relay_after_confirm(url, db_url):
 def test_sigkill_after_real_publisher_confirm_replays_and_deduplicates(tmp_path: Path):
     url = os.environ["DUTH59_TEST_RABBITMQ_URL"]
     db_url = f"sqlite:///{tmp_path / 'events.db'}"
-    sessions = build_session_factory(db_url)
+    sessions = build_session_factory(
+        db_url, role=DatabaseRole.WORKER, worker=DatabaseWorker.OUTBOX_RELAY
+    )
     Base.metadata.create_all(sessions.kw["bind"])
     with sessions.begin() as session:
         for _ in range(3):
@@ -114,7 +119,11 @@ def test_postgres_inbox_race_and_relay_skip_locked():
     from app.shared.events import envelope
     from app.shared.models import Tenant, User
 
-    sessions = build_session_factory(os.environ["DUTH59_TEST_POSTGRES_URL"])
+    sessions = build_session_factory(
+        os.environ["DUTH59_TEST_POSTGRES_URL"],
+        role=DatabaseRole.WORKER,
+        worker=DatabaseWorker.OUTBOX_RELAY,
+    )
     tenant_id, user_id, event_id = str(uuid4()), str(uuid4()), str(uuid4())
     with sessions.begin() as session:
         session.add(Tenant(id=tenant_id, name="Messaging test", slug=tenant_id))

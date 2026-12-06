@@ -46,6 +46,7 @@ Last local run, 2026-11-24: **63 passed, 87.94% coverage**.
 ### Target (stage 2, DUTH-50)
 
 ```bash
+# Set POSTGRES_PASSWORD locally for the bootstrap administrator first.
 docker compose up -d
 make seed        # demo tenant + admin, recruiter, hiring manager, interviewer in Keycloak and the app
 ```
@@ -58,7 +59,7 @@ starting the stack, for example:
 
 ```bash
 cp .env.example .env
-# Edit .env: KEYCLOAK_PORT=18081, WEB_PORT=13000, API_PORT=18000, ...
+# Edit .env: set POSTGRES_PASSWORD; KEYCLOAK_PORT=18081, WEB_PORT=13000, API_PORT=18000, ...
 docker compose up -d --build
 make seed
 ```
@@ -203,16 +204,60 @@ Opt-in tests use disposable local services only: `CAREERS_CLAMD_PORT`,
 for real scanner, PostgreSQL race, and Redis evidence.
 
 For the careers migration PostgreSQL round trip, set
-`CAREERS_MIGRATION_DATABASE_URL` to a fresh disposable database and run
+`CAREERS_MIGRATION_DATABASE_URL` and `MIGRATION_DATABASE_URL` to the migrator
+connection of a disposable database and run
 `uv run python -m pytest tests/integration/test_careers_migration.py`. It verifies
 upgrade/downgrade/upgrade while preserving the webhook schema and existing endpoint.
+
+## Audit integrity
+
+Verify audit integrity with `make audit-verify` or `uv run python -m app.workers.audit_verify --tenant TENANT_ID` (`WORKER_DATABASE_URL` selects the database). See [ADR 013](docs/adr/013-tamper-evident-audit-chain.md) for the hash format, threat model and coordinated migration rollout.
+
+## PostgreSQL roles (DUTH-210)
+
+Set `POSTGRES_PASSWORD` locally before starting Compose. The bootstrap administrator
+is `postgres`; its credential is passed only to PostgreSQL and `db-bootstrap`.
+Configure `POSTGRES_APP_PASSWORD`, `POSTGRES_WORKER_PASSWORD`, and
+`POSTGRES_MIGRATOR_PASSWORD` locally; Compose supplies development placeholders
+when those three are unset. Production rejects placeholders.
+
+| Process | URL variable | Database identity | Rights |
+| --- | --- | --- | --- |
+| API | `DATABASE_URL` | `talentflow_app` | DML, no RLS bypass |
+| Registered workers | `WORKER_DATABASE_URL` | `talentflow_worker` | DML with explicit RLS bypass |
+| Alembic / demo seed | `MIGRATION_DATABASE_URL` | `talentflow_migrator` | Object owner with RLS bypass |
+
+All three roles are non-superusers without memberships. Runtime roles cannot
+create objects, truncate tables, assume the migrator role, or read `alembic_version`.
+`db-bootstrap` runs before migrate/seed and corrects role attribute drift; it never
+reassigns legacy objects. On an old local volume it exits 1 with reset instructions.
+After backing up anything you need, run `docker compose down -v`,
+`docker compose up -d --build`, then `make seed`. This reset deletes local volumes.
+See the [backup/restore runbook](docs/runbooks/backup-restore.md).
+
+`DatabaseRole` and `DatabaseWorker` in `app/shared/database.py` register the allowed
+engine purposes and worker entry points: outbox relay, notification, webhook,
+onboarding, retention, audit verification, and webhook secret rewrap. Each worker
+engine emits one `db.bypass_engine_opened` event with role, worker and
+`application_name`, without a URL. PostgreSQL connection logging records the role;
+`application_name` is an operator label, not an authenticated identity. Workers
+retain application tenant predicates because their bypass remains broad.
+The API refuses a superuser connection and warns on a bypass role (rollback signal),
+exporting `talentflow_db_app_role_bypasses_rls` as 0 or 1.
+PostgreSQL startup relies on Alembic; only SQLite uses `create_all`.
+
+For disposable PostgreSQL tests, bootstrap roles, migrate with
+`MIGRATION_DATABASE_URL`, and run `uv run python -m pytest` with `DATABASE_URL`
+set to app and `WORKER_DATABASE_URL` set to worker. Onboarding, outbox and audit
+runtime test URLs use worker; careers, webhook and publication test URLs use app.
+Schema creation and migration fixtures use the migrator URL. CI runs bootstrap
+twice and tests the old-volume guard. DUTH-210 does not enable RLS policies;
+DUTH-211 adds those and the tenant context.
 
 ## License
 
 TalentFlow is licensed under [Apache-2.0](LICENSE).
 Fonts in `docs/design/DUTH-164/prototypes` remain licensed under OFL-1.1.
-
-Verify audit integrity with `make audit-verify` or `uv run python -m app.workers.audit_verify --tenant TENANT_ID` (`DATABASE_URL` selects the database). See [ADR 013](docs/adr/013-tamper-evident-audit-chain.md) for the hash format, threat model and coordinated migration rollout.
 
 ### PII key-service foundation (DUTH-212)
 

@@ -71,6 +71,10 @@ worker_last_success = Gauge(
     ("worker",),
 )
 worker_backlog = Gauge("talentflow_worker_backlog", "Items left after a worker cycle.", ("worker",))
+app_role_bypasses_rls = Gauge(
+    "talentflow_db_app_role_bypasses_rls",
+    "Whether the API role has BYPASSRLS enabled for rollback.",
+)
 worker_ready = Gauge(
     "talentflow_worker_ready", "Whether a worker is ready to process work.", ("worker",)
 )
@@ -92,6 +96,9 @@ class JsonFormatter(logging.Formatter):
             payload["correlation_id"] = correlation_id
         for key in (
             "event",
+            "role",
+            "worker",
+            "application_name",
             "delivery_id",
             "outcome",
             "published",

@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 import app.shared.models  # noqa: F401
@@ -21,7 +21,7 @@ from app.modules.onboarding.infrastructure.repository import (
     steps_for,
 )
 from app.modules.organization.persistence import Membership, Requisition, Tenant, User
-from app.shared.database import Base
+from tests.postgres import isolated_schema, migrate_schema
 
 
 @pytest.fixture
@@ -29,70 +29,66 @@ def process():
     url = os.getenv("ONBOARDING_TEST_DATABASE_URL")
     if not url:
         pytest.skip("set ONBOARDING_TEST_DATABASE_URL for disposable PostgreSQL")
-    schema = "onboarding_" + uuid4().hex
-    admin = create_engine(url)
-    with admin.begin() as c:
-        c.execute(text(f"CREATE SCHEMA {schema}"))
-    engine = create_engine(url, connect_args={"options": f"-csearch_path={schema}"})
-    Base.metadata.create_all(engine)
-    sessions = sessionmaker(engine, expire_on_commit=False, autoflush=False)
-    tenant, case, req = [str(uuid4()) for _ in range(3)]
-    with sessions.begin() as s:
-        s.add(Tenant(id=tenant, name="Test", slug=tenant))
-        s.add(User(id="hire", email="hire@example.test"))
-        s.flush()
-        s.add(Membership(tenant_id=tenant, user_id="hire", role="tenant_admin"))
-        s.add(
-            Requisition(
-                id=req, tenant_id=tenant, created_by="hire", title="Engineer", department="IT"
+    with isolated_schema(url) as (setup, engine):
+        migrate_schema(setup)
+        sessions = sessionmaker(engine, expire_on_commit=False, autoflush=False)
+        tenant, case, req = [str(uuid4()) for _ in range(3)]
+        with sessions.begin() as s:
+            s.add(Tenant(id=tenant, name="Test", slug=tenant))
+            s.add(User(id="hire", email="hire@example.test"))
+            s.flush()
+            s.add(Membership(tenant_id=tenant, user_id="hire", role="tenant_admin"))
+            s.add(
+                Requisition(
+                    id=req, tenant_id=tenant, created_by="hire", title="Engineer", department="IT"
+                )
             )
-        )
-        s.flush()
-        s.add(
-            CandidateCase(
-                id=case,
-                tenant_id=tenant,
-                requisition_id=req,
-                first_name="PrivateName",
-                last_name="PrivateLast",
-                email="private@example.test",
-                stage="hired",
-                created_by="hire",
-                version=1,
+            s.flush()
+            s.add(
+                CandidateCase(
+                    id=case,
+                    tenant_id=tenant,
+                    requisition_id=req,
+                    first_name="PrivateName",
+                    last_name="PrivateLast",
+                    email="private@example.test",
+                    stage="hired",
+                    created_by="hire",
+                    version=1,
+                )
             )
-        )
-        s.add(
-            append_audit(
-                s,
-                tenant_id=tenant,
-                actor_id="hire",
-                action="candidate_case.stage_transitioned",
-                aggregate_type="candidate_case",
-                aggregate_id=case,
-                correlation_id=str(uuid4()),
-                metadata_json={"from_stage": "offer_approved", "to_stage": "hired", "version": 1},
+            s.add(
+                append_audit(
+                    s,
+                    tenant_id=tenant,
+                    actor_id="hire",
+                    action="candidate_case.stage_transitioned",
+                    aggregate_type="candidate_case",
+                    aggregate_id=case,
+                    correlation_id=str(uuid4()),
+                    metadata_json={
+                        "from_stage": "offer_approved",
+                        "to_stage": "hired",
+                        "version": 1,
+                    },
+                )
             )
-        )
-    now = [datetime(2026, 11, 28, tzinfo=UTC)]
-    event = {
-        "id": str(uuid4()),
-        "tenantid": tenant,
-        "subject": case,
-        "type": "candidate_case.stage_changed.v1",
-        "time": now[0].isoformat(),
-        "actorid": "hire",
-        "data": {"to_stage": "hired"},
-    }
-    repo = SqlAlchemySagaRepository(sessions)
-    with sessions.begin() as s:
-        assert repo.start(s, event, now[0], True) == "started"
-    effects = Effects()
-    runner = DueStepRunner(repo, effects, effects, clock=lambda: now[0])
-    yield sessions, repo, runner, effects, now, event
-    engine.dispose()
-    with admin.begin() as c:
-        c.execute(text(f"DROP SCHEMA {schema} CASCADE"))
-    admin.dispose()
+        now = [datetime(2026, 11, 28, tzinfo=UTC)]
+        event = {
+            "id": str(uuid4()),
+            "tenantid": tenant,
+            "subject": case,
+            "type": "candidate_case.stage_changed.v1",
+            "time": now[0].isoformat(),
+            "actorid": "hire",
+            "data": {"to_stage": "hired"},
+        }
+        repo = SqlAlchemySagaRepository(sessions)
+        with sessions.begin() as s:
+            assert repo.start(s, event, now[0], True) == "started"
+        effects = Effects()
+        runner = DueStepRunner(repo, effects, effects, clock=lambda: now[0])
+        yield sessions, repo, runner, effects, now, event
 
 
 class Effects:

@@ -19,3 +19,6 @@ node_modules/
 
 # Temporary route copied in by docs/design/DUTH-164/capture/snapshot-ui.cjs
 web/src/app/capture-harness/
+
+# Local verification logs and scratch scripts.
+output/

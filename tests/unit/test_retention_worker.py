@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from sqlalchemy import text
 
-from app.shared.database import build_session_factory
+from app.shared.database import DatabaseRole, DatabaseWorker, build_session_factory
 from app.shared.models import Base, CandidateCase, Requisition, RetentionPolicy, Tenant, User
 from app.workers.retention import ScheduledRetentionCycle
 
@@ -45,7 +45,11 @@ def test_retention_second_postgres_connection_skips_a_held_lock() -> None:
 
 def test_retention_cycle_persists_purge_after_lock_transaction(monkeypatch) -> None:
     with TemporaryDirectory() as directory:
-        sessions = build_session_factory(f"sqlite:///{directory}/talentflow.db")
+        sessions = build_session_factory(
+            f"sqlite:///{directory}/talentflow.db",
+            role=DatabaseRole.WORKER,
+            worker=DatabaseWorker.RETENTION,
+        )
         Base.metadata.create_all(sessions.kw["bind"])
         with sessions() as session:
             session.add_all(

@@ -1,3 +1,50 @@
+x-runtime-environment: &runtime_environment
+  APP_ENV: development
+  AUTH_MODE: oidc_jwt
+  CORS_ALLOWED_ORIGINS: http://localhost:${WEB_PORT:-3000}
+  OIDC_ISSUER: http://localhost:${KEYCLOAK_PORT:-8081}/realms/talentflow
+  OIDC_AUDIENCE: talentflow-api
+  OIDC_JWKS_URL: http://keycloak:8080/realms/talentflow/protocol/openid-connect/certs
+  REDIS_URL: redis://redis:6379/0
+  RATE_LIMIT_REQUESTS_PER_MINUTE: 120
+  RATE_LIMIT_TRUSTED_PROXY_CIDRS: 172.29.127.10/32
+  ATTACHMENT_STORAGE_ROOT: /app/data/attachments
+  ATTACHMENT_STORAGE_BACKEND: s3
+  ATTACHMENT_S3_ENDPOINT_URL: http://seaweedfs:8333
+  ATTACHMENT_S3_PUBLIC_ENDPOINT_URL: http://localhost:${SEAWEEDFS_PORT:-8333}
+  ATTACHMENT_S3_ACCESS_KEY_ID: ${SEAWEEDFS_ACCESS_KEY:-dev-seaweedfs-access-key}
+  ATTACHMENT_S3_SECRET_ACCESS_KEY: ${SEAWEEDFS_SECRET_KEY:-dev-seaweedfs-secret-key}
+  ATTACHMENT_S3_BUCKET: talentflow-attachments
+  ATTACHMENT_S3_REGION: us-east-1
+  ATTACHMENT_DOWNLOAD_TTL_SECONDS: 300
+  ATTACHMENT_MAX_BYTES: 5242880
+  ATTACHMENT_SCAN_MODE: clamav
+  ATTACHMENT_CLAMAV_HOST: clamav
+  ATTACHMENT_CLAMAV_PORT: 3310
+  CALENDAR_PUBLIC_BASE_URL: http://localhost:${API_PORT:-8000}
+  WEBHOOK_SECRET_KEYS: ${WEBHOOK_SECRET_KEYS:-dev:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=}
+  WEBHOOK_SECRET_ACTIVE_KEY_ID: ${WEBHOOK_SECRET_ACTIVE_KEY_ID:-dev}
+  WEBHOOK_ALLOW_HTTP: "true"
+  WEBHOOK_PRIVATE_NETWORK_ALLOWLIST: ${WEBHOOK_DEMO_SUBNET:-172.29.62.0/24}
+  WEBHOOK_DELIVERY_RETENTION_DAYS: 30
+  FEATURE_FLAGS_PROVIDER: flagd
+  FLAGD_HOST: flagd
+  FLAGD_PORT: 8013
+  FLAGD_RESOLVER: rpc
+  FLAGD_DEADLINE_MS: 200
+  FLAGD_TLS: "false"
+  FLAGD_CACHE: disabled
+  RABBITMQ_URL: amqp://talentflow:talentflow@rabbitmq:5672/%2Ftalentflow
+  NOTIFICATION_EMAIL_ADAPTER: smtp
+  NOTIFICATION_FROM_EMAIL: notifications@talentflow.local
+  NOTIFICATION_SMTP_HOST: mailpit
+  NOTIFICATION_SMTP_PORT: 1025
+  OTEL_EXPORTER_OTLP_ENDPOINT: otel-collector:4317
+  OTEL_EXPORTER_OTLP_INSECURE: "true"
+  OTEL_SERVICE_NAME: talentflow-api
+  OTEL_SEMCONV_STABILITY_OPT_IN: http
+  OTEL_METRIC_EXPORT_INTERVAL: 5000
+
 services:
   openbao:
     image: openbao/openbao:2.4.1@sha256:597f62847dd382382056a1d6704d50465908c2040038c4611832a23269a67112
@@ -30,14 +77,33 @@ services:
         condition: service_started
     restart: "no"
 
+  db-bootstrap:
+    image: postgres:17.12-alpine
+    entrypoint: ["/bin/sh", "/bootstrap/bootstrap-roles.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGDATABASE: talentflow
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for the bootstrap administrator}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-dev-app-password}
+      POSTGRES_WORKER_PASSWORD: ${POSTGRES_WORKER_PASSWORD:-dev-worker-password}
+      POSTGRES_MIGRATOR_PASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:-dev-migrator-password}
+    volumes:
+      - ./infra/postgres:/bootstrap:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   postgres:
     image: postgres:17.12-alpine
+    command: ["postgres", "-c", "log_connections=on"]
     environment:
       POSTGRES_DB: talentflow
-      POSTGRES_USER: talentflow
-      POSTGRES_PASSWORD: talentflow
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for the bootstrap administrator}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U talentflow -d talentflow"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d talentflow"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -203,56 +269,12 @@ services:
   migrate:
     build: .
     command: ["alembic", "upgrade", "head"]
-    environment: &runtime_environment
-      APP_ENV: development
-      AUTH_MODE: oidc_jwt
-      DATABASE_URL: postgresql+psycopg://talentflow:talentflow@postgres:5432/talentflow
-      CORS_ALLOWED_ORIGINS: http://localhost:${WEB_PORT:-3000}
-      OIDC_ISSUER: http://localhost:${KEYCLOAK_PORT:-8081}/realms/talentflow
-      OIDC_AUDIENCE: talentflow-api
-      OIDC_JWKS_URL: http://keycloak:8080/realms/talentflow/protocol/openid-connect/certs
-      REDIS_URL: redis://redis:6379/0
-      RATE_LIMIT_REQUESTS_PER_MINUTE: 120
-      RATE_LIMIT_TRUSTED_PROXY_CIDRS: 172.29.127.10/32
-      ATTACHMENT_STORAGE_ROOT: /app/data/attachments
-      ATTACHMENT_STORAGE_BACKEND: s3
-      ATTACHMENT_S3_ENDPOINT_URL: http://seaweedfs:8333
-      ATTACHMENT_S3_PUBLIC_ENDPOINT_URL: http://localhost:${SEAWEEDFS_PORT:-8333}
-      ATTACHMENT_S3_ACCESS_KEY_ID: ${SEAWEEDFS_ACCESS_KEY:-dev-seaweedfs-access-key}
-      ATTACHMENT_S3_SECRET_ACCESS_KEY: ${SEAWEEDFS_SECRET_KEY:-dev-seaweedfs-secret-key}
-      ATTACHMENT_S3_BUCKET: talentflow-attachments
-      ATTACHMENT_S3_REGION: us-east-1
-      ATTACHMENT_DOWNLOAD_TTL_SECONDS: 300
-      ATTACHMENT_MAX_BYTES: 5242880
-      ATTACHMENT_SCAN_MODE: clamav
-      ATTACHMENT_CLAMAV_HOST: clamav
-      ATTACHMENT_CLAMAV_PORT: 3310
-      CALENDAR_PUBLIC_BASE_URL: http://localhost:${API_PORT:-8000}
-      WEBHOOK_SECRET_KEYS: ${WEBHOOK_SECRET_KEYS:-dev:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=}
-      WEBHOOK_SECRET_ACTIVE_KEY_ID: ${WEBHOOK_SECRET_ACTIVE_KEY_ID:-dev}
-      WEBHOOK_ALLOW_HTTP: "true"
-      WEBHOOK_PRIVATE_NETWORK_ALLOWLIST: ${WEBHOOK_DEMO_SUBNET:-172.29.62.0/24}
-      WEBHOOK_DELIVERY_RETENTION_DAYS: 30
-      FEATURE_FLAGS_PROVIDER: flagd
-      FLAGD_HOST: flagd
-      FLAGD_PORT: 8013
-      FLAGD_RESOLVER: rpc
-      FLAGD_DEADLINE_MS: 200
-      FLAGD_TLS: "false"
-      FLAGD_CACHE: disabled
-      RABBITMQ_URL: amqp://talentflow:talentflow@rabbitmq:5672/%2Ftalentflow
-      NOTIFICATION_EMAIL_ADAPTER: smtp
-      NOTIFICATION_FROM_EMAIL: notifications@talentflow.local
-      NOTIFICATION_SMTP_HOST: mailpit
-      NOTIFICATION_SMTP_PORT: 1025
-      OTEL_EXPORTER_OTLP_ENDPOINT: otel-collector:4317
-      OTEL_EXPORTER_OTLP_INSECURE: "true"
-      OTEL_SERVICE_NAME: talentflow-api
-      OTEL_SEMCONV_STABILITY_OPT_IN: http
-      OTEL_METRIC_EXPORT_INTERVAL: 5000
+    environment:
+      <<: *runtime_environment
+      MIGRATION_DATABASE_URL: postgresql+psycopg://talentflow_migrator:${POSTGRES_MIGRATOR_PASSWORD:-dev-migrator-password}@postgres:5432/talentflow
     depends_on:
-      postgres:
-        condition: service_healthy
+      db-bootstrap:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       keycloak:
@@ -274,6 +296,7 @@ services:
     build: .
     environment:
       <<: *runtime_environment
+      DATABASE_URL: postgresql+psycopg://talentflow_app:${POSTGRES_APP_PASSWORD:-dev-app-password}@postgres:5432/talentflow
       KEY_SERVICE_BACKEND: openbao
       OPENBAO_ADDR: http://openbao:8200
       OPENBAO_ROLE_ID_FILE: /run/openbao/role_id
@@ -339,6 +362,7 @@ services:
     command: ["python", "-m", "app.modules.notifications.application.run_outbox_publisher"]
     environment:
       <<: *runtime_environment
+      WORKER_DATABASE_URL: postgresql+psycopg://talentflow_worker:${POSTGRES_WORKER_PASSWORD:-dev-worker-password}@postgres:5432/talentflow
       OTEL_SERVICE_NAME: talentflow-outbox-relay
       WORKER_MAX_BACKOFF_SECONDS: 5
     depends_on:
@@ -372,6 +396,7 @@ services:
       OPENBAO_ADDR: http://openbao:8200
       OPENBAO_ROLE_ID_FILE: /run/openbao/role_id
       OPENBAO_SECRET_ID_FILE: /run/openbao/secret_id
+      WORKER_DATABASE_URL: postgresql+psycopg://talentflow_worker:${POSTGRES_WORKER_PASSWORD:-dev-worker-password}@postgres:5432/talentflow
       OTEL_SERVICE_NAME: talentflow-notification-worker
       WORKER_MAX_BACKOFF_SECONDS: 5
     depends_on:
@@ -400,6 +425,7 @@ services:
     command: ["python", "-m", "app.workers.webhooks"]
     environment:
       <<: *runtime_environment
+      WORKER_DATABASE_URL: postgresql+psycopg://talentflow_worker:${POSTGRES_WORKER_PASSWORD:-dev-worker-password}@postgres:5432/talentflow
       OTEL_SERVICE_NAME: talentflow-webhook-worker
     networks: [default, webhook-demo]
     depends_on:
@@ -445,6 +471,7 @@ services:
       OPENBAO_ADDR: http://openbao:8200
       OPENBAO_ROLE_ID_FILE: /run/openbao/role_id
       OPENBAO_SECRET_ID_FILE: /run/openbao/secret_id
+      WORKER_DATABASE_URL: postgresql+psycopg://talentflow_worker:${POSTGRES_WORKER_PASSWORD:-dev-worker-password}@postgres:5432/talentflow
       OTEL_SERVICE_NAME: talentflow-onboarding-worker
       WORKER_MAX_BACKOFF_SECONDS: 5
       KEYCLOAK_ADMIN_URL: http://keycloak:8080
@@ -495,6 +522,7 @@ services:
     command: ["python", "-m", "app.workers.retention"]
     environment:
       <<: *runtime_environment
+      WORKER_DATABASE_URL: postgresql+psycopg://talentflow_worker:${POSTGRES_WORKER_PASSWORD:-dev-worker-password}@postgres:5432/talentflow
       OTEL_SERVICE_NAME: talentflow-retention-worker
     depends_on:
       migrate:
@@ -515,13 +543,15 @@ services:
     command: ["python", "-m", "scripts.seed_demo"]
     profiles: ["tools"]
     environment:
-      DATABASE_URL: postgresql+psycopg://talentflow:talentflow@postgres:5432/talentflow
+      MIGRATION_DATABASE_URL: postgresql+psycopg://talentflow_migrator:${POSTGRES_MIGRATOR_PASSWORD:-dev-migrator-password}@postgres:5432/talentflow
       KEYCLOAK_ADMIN_URL: http://keycloak:8080
       KEYCLOAK_WEB_BASE_URL: http://localhost:${WEB_PORT:-3000}
       KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-dev-keycloak-admin-password}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-dev-demo-password}
     depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
       migrate:
         condition: service_completed_successfully
       keycloak:

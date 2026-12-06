@@ -18,6 +18,7 @@ from app.modules.audit.infrastructure.models import AuditChainHead, AuditEvent
 from app.modules.organization.persistence import Tenant
 from app.shared.database import Base
 from app.workers import audit_verify
+from tests.postgres import migrate_schema
 
 
 def test_hash_format_vector():
@@ -54,11 +55,13 @@ def database(request, tmp_path):
     url = os.environ.get("DUTH70_TEST_POSTGRES_URL") or os.environ.get("DUTH59_TEST_POSTGRES_URL")
     if not url:
         pytest.skip("Set DUTH70_TEST_POSTGRES_URL to run PostgreSQL integrity tests")
-    admin = create_engine(url)
+    admin = create_engine(os.environ["MIGRATION_DATABASE_URL"])
     schema = "audit_test_" + uuid4().hex
     with admin.begin() as connection:
         connection.execute(text(f'CREATE SCHEMA "{schema}"'))
-    scoped_url = make_url(url).update_query_dict({"options": f"-csearch_path={schema}"})
+    scoped_url = make_url(os.environ["MIGRATION_DATABASE_URL"]).update_query_dict(
+        {"options": f"-csearch_path={schema}"}
+    )
     engine = create_engine(scoped_url)
     try:
         yield engine
@@ -71,11 +74,23 @@ def database(request, tmp_path):
 
 @pytest.fixture
 def sessions(database):
-    Base.metadata.create_all(database)
-    factory = sessionmaker(database, autoflush=False)
+    if database.dialect.name == "postgresql":
+        migrate_schema(database)
+    else:
+        Base.metadata.create_all(database)
+    runtime = database
+    if database.dialect.name == "postgresql":
+        runtime = create_engine(
+            make_url(
+                os.environ.get("DUTH70_TEST_POSTGRES_URL") or os.environ["DUTH59_TEST_POSTGRES_URL"]
+            ).update_query_dict(database.url.query)
+        )
+    factory = sessionmaker(runtime, autoflush=False)
     with factory.begin() as session:
         session.add_all([Tenant(id="a", name="A", slug="a"), Tenant(id="b", name="B", slug="b")])
-    return factory
+    yield factory
+    if runtime is not database:
+        runtime.dispose()
 
 
 def append(session, tenant="a", **overrides):
@@ -185,7 +200,7 @@ def test_cli_exit_codes_and_tenant_filter(sessions, database, monkeypatch, capsy
     monkeypatch.setattr(
         audit_verify,
         "settings",
-        SimpleNamespace(database_url=database.url.render_as_string(hide_password=False)),
+        SimpleNamespace(database_url=sessions.kw["bind"].url.render_as_string(hide_password=False)),
     )
     with sessions.begin() as session:
         append(session)
@@ -204,7 +219,7 @@ def test_verifier_snapshot_during_concurrent_commit(sessions, database, monkeypa
         pytest.skip("PostgreSQL repeatable-read snapshot contract")
     with sessions.begin() as session:
         append(session)
-    reader_engine = create_engine(database.url)
+    reader_engine = create_engine(sessions.kw["bind"].url)
     committed = []
 
     @event.listens_for(reader_engine, "before_cursor_execute")
@@ -214,15 +229,13 @@ def test_verifier_snapshot_during_concurrent_commit(sessions, database, monkeypa
                 append(writer)
             committed.append(True)
 
-    monkeypatch.setattr(audit_verify, "build_engine", lambda _: reader_engine)
+    monkeypatch.setattr(audit_verify, "build_engine", lambda *args, **kwargs: reader_engine)
     assert audit_verify.main(["--tenant", "a"]) == 0
     assert committed == [True]
 
 
 def test_upgrade_backfill_and_reversible_downgrade(database, monkeypatch):
-    monkeypatch.setenv(
-        "DATABASE_URL", database.url.render_as_string(hide_password=False).replace("%", "%%")
-    )
+    monkeypatch.setenv("MIGRATION_DATABASE_URL", database.url.render_as_string(hide_password=False))
     config = Config()
     config.set_main_option("script_location", "migrations")
     command.upgrade(config, "d64a001")

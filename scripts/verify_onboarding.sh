@@ -2,6 +2,7 @@
 # Disposable real-service acceptance. Never points migrations at a shared database.
 set -euo pipefail
 project="${COMPOSE_PROJECT_NAME:-duth154-acceptance-$$}"
+export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-local-onboarding-bootstrap}"
 export POSTGRES_PORT="${POSTGRES_PORT:-25454}"
 export RABBITMQ_PORT="${RABBITMQ_PORT:-26454}"
 export RABBITMQ_MANAGEMENT_PORT="${RABBITMQ_MANAGEMENT_PORT:-25455}"
@@ -19,13 +20,16 @@ mail_ip="$(docker inspect "$mail_container" --format '{{range .NetworkSettings.N
 vhost="onboarding-$$"
 docker compose -p "$project" exec -T rabbitmq rabbitmqctl add_vhost "$vhost"
 docker compose -p "$project" exec -T rabbitmq rabbitmqctl set_permissions -p "$vhost" talentflow '.*' '.*' '.*'
-export ONBOARDING_TEST_DATABASE_URL="postgresql+psycopg://talentflow:talentflow@localhost:${POSTGRES_PORT}/talentflow"
+docker compose -p "$project" run --rm db-bootstrap
+export ONBOARDING_TEST_DATABASE_URL="postgresql+psycopg://talentflow_worker:${POSTGRES_WORKER_PASSWORD:-dev-worker-password}@localhost:${POSTGRES_PORT}/talentflow"
+export WORKER_DATABASE_URL="$ONBOARDING_TEST_DATABASE_URL"
+export MIGRATION_DATABASE_URL="postgresql+psycopg://talentflow_migrator:${POSTGRES_MIGRATOR_PASSWORD:-dev-migrator-password}@localhost:${POSTGRES_PORT}/talentflow"
 export ONBOARDING_TEST_RABBITMQ_URL="amqp://talentflow:talentflow@localhost:${RABBITMQ_PORT}/${vhost}"
 export ONBOARDING_TEST_KEYCLOAK_URL="http://localhost:${KEYCLOAK_PORT}"
 export ONBOARDING_TEST_HRIS_URL="http://${hris_ip}:8090"
 export ONBOARDING_TEST_MAILPIT_URL="http://localhost:${MAILPIT_PORT}"
 export ONBOARDING_TEST_SMTP_HOST="$mail_ip"
-export DATABASE_URL="$ONBOARDING_TEST_DATABASE_URL"
+export DATABASE_URL="postgresql+psycopg://talentflow_app:${POSTGRES_APP_PASSWORD:-dev-app-password}@localhost:${POSTGRES_PORT}/talentflow"
 uv run alembic upgrade head
 # Smoke-test the composition root against the migrated public schema.
 docker compose -p "$project" up -d --no-deps --wait --wait-timeout 60 onboarding-worker

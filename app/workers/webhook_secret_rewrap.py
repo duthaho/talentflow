@@ -3,12 +3,16 @@
 import app.shared.models  # noqa: F401
 from app.modules.webhooks.infrastructure.cipher import build_cipher
 from app.modules.webhooks.infrastructure.maintenance import rewrap_batch
-from app.shared.database import build_session_factory
-from app.shared.settings import settings
+from app.shared.database import DatabaseRole, DatabaseWorker, build_session_factory
+from app.shared.observability import configure_logging
+from app.shared.worker_settings import settings
 
 
 def main():
-    sessions = build_session_factory(settings.database_url)
+    configure_logging()
+    sessions = build_session_factory(
+        settings.database_url, role=DatabaseRole.WORKER, worker=DatabaseWorker.WEBHOOK_SECRET_REWRAP
+    )
     try:
         with sessions() as session:
             while rewrap_batch(

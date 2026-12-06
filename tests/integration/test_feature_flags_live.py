@@ -21,6 +21,8 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import inspect
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import sessionmaker
 from test_webhooks import Sender, create, enqueue, worker
 
 from app.main import create_app
@@ -32,7 +34,7 @@ from app.modules.feature_flags.application.flags import (
 from app.modules.webhooks.infrastructure.egress import EgressGuard
 from app.modules.webhooks.infrastructure.management import aware
 from app.modules.webhooks.infrastructure.models import Delivery, DeliveryPause, Endpoint
-from app.shared.database import build_engine
+from app.shared.database import DatabaseRole, DatabaseWorker, build_engine
 from app.shared.settings import Settings
 
 pytestmark = pytest.mark.skipif(
@@ -73,8 +75,21 @@ def stack(tmp_path_factory):
     postgres = services["postgres"]
     postgres["ports"] = ["127.0.0.1::5432"]
     postgres["volumes"] = []
+    postgres["environment"]["POSTGRES_PASSWORD"] = "local-flags-bootstrap"
+    bootstrap = services["db-bootstrap"]
+    bootstrap["volumes"] = [f"{Path.cwd() / 'infra/postgres'}:/bootstrap:ro"]
+    bootstrap["environment"].update(
+        PGPASSWORD="local-flags-bootstrap",
+        POSTGRES_APP_PASSWORD="local-flags-app",
+        POSTGRES_WORKER_PASSWORD="local-flags-worker",
+        POSTGRES_MIGRATOR_PASSWORD="local-flags-migrator",
+    )
     compose_file = root / "compose.yaml"
-    compose_file.write_text(yaml.safe_dump({"services": {"flagd": flagd, "postgres": postgres}}))
+    compose_file.write_text(
+        yaml.safe_dump(
+            {"services": {"flagd": flagd, "postgres": postgres, "db-bootstrap": bootstrap}}
+        )
+    )
     project = f"duth65-{uuid4().hex[:8]}"
 
     def compose(*arguments):
@@ -89,7 +104,7 @@ def stack(tmp_path_factory):
         yield (
             path,
             flag_port,
-            f"postgresql+psycopg://talentflow:talentflow@127.0.0.1:{pg_port}/talentflow",
+            f"postgresql+psycopg://talentflow_app:local-flags-app@127.0.0.1:{pg_port}/talentflow",
             compose,
         )
     finally:
@@ -190,7 +205,12 @@ def assert_disabled(client, headers):
 
 def test_postgres_migration_roundtrip_and_two_workers_resume_once(stack, monkeypatch, tmp_path):
     _, _, url, _ = stack
-    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv(
+        "MIGRATION_DATABASE_URL",
+        make_url(url)
+        .set(username="talentflow_migrator", password="local-flags-migrator")
+        .render_as_string(hide_password=False),
+    )
     config = Config()
     config.set_main_option("script_location", "migrations")
     command.upgrade(config, "head")
@@ -222,13 +242,24 @@ def test_postgres_migration_roundtrip_and_two_workers_resume_once(stack, monkeyp
                     tenant_id=tenant, paused_since=now - timedelta(days=3), reason="flag_off"
                 )
             )
-        first = worker(api, clock=lambda: now)
-        second = worker(api, clock=lambda: now)
-        with ThreadPoolExecutor(2) as pool:
-            list(pool.map(lambda runner: runner.refresh_snapshot(), (first, second)))
-        with app.state.session_factory() as session:
-            assert aware(
-                session.get(Endpoint, endpoint["id"]).failure_streak_started_at
-            ) == streak + timedelta(days=3)
-            assert session.get(DeliveryPause, tenant) is None
-            assert session.get(Delivery, ident).attempt_count == 0
+        worker_engine = build_engine(
+            make_url(url)
+            .set(username="talentflow_worker", password="local-flags-worker")
+            .render_as_string(hide_password=False),
+            role=DatabaseRole.WORKER,
+            worker=DatabaseWorker.WEBHOOK,
+        )
+        try:
+            first = worker(api, clock=lambda: now)
+            second = worker(api, clock=lambda: now)
+            first.sessions = second.sessions = sessionmaker(worker_engine, expire_on_commit=False)
+            with ThreadPoolExecutor(2) as pool:
+                list(pool.map(lambda runner: runner.refresh_snapshot(), (first, second)))
+            with app.state.session_factory() as session:
+                assert aware(
+                    session.get(Endpoint, endpoint["id"]).failure_streak_started_at
+                ) == streak + timedelta(days=3)
+                assert session.get(DeliveryPause, tenant) is None
+                assert session.get(Delivery, ident).attempt_count == 0
+        finally:
+            worker_engine.dispose()

@@ -15,11 +15,11 @@ from app.modules.retention.infrastructure.sqlalchemy_repository import (
 )
 from app.modules.webhooks.infrastructure.maintenance import purge_webhooks
 from app.shared.attachment_storage import build_attachment_storage
-from app.shared.database import build_session_factory
+from app.shared.database import DatabaseRole, DatabaseWorker, build_session_factory
 from app.shared.idempotency import purge_expired_keys
 from app.shared.observability import configure_logging, configure_telemetry
-from app.shared.settings import settings
 from app.shared.worker_runtime import WorkerLoop
+from app.shared.worker_settings import settings
 
 logger = logging.getLogger(__name__)
 _LOCK_NAME = "talentflow:retention"
@@ -116,7 +116,9 @@ class ScheduledRetentionCycle:
 def main() -> None:
     configure_telemetry(settings)
     configure_logging()
-    sessions = build_session_factory(settings.database_url)
+    sessions = build_session_factory(
+        settings.database_url, role=DatabaseRole.WORKER, worker=DatabaseWorker.RETENTION
+    )
     cycle = ScheduledRetentionCycle(
         sessions,
         schedule_seconds=settings.retention_schedule_seconds,
