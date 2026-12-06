@@ -129,7 +129,10 @@ Verified on 2026-11-24 against `docker-compose.yml` at `db1f7bc` (Docker 29.4, C
 Migration `d211a001` adds policies and functions, without changing stored rows or
 columns. Running `alembic downgrade -1` as the migrator removes those policies,
 disables RLS, and removes both lookup functions. Re-upgrade restores isolation.
-This leaves the stage-1 role grants intact. The API still uses only the app URL;
+For a full rollback, stop the API, downgrade, then start the previous API release.
+The new calendar adapter requires the lookup function and cannot keep serving
+feeds after that function is removed. This leaves the stage-1 role grants intact.
+The API still uses only the app URL;
 never restore using app or worker credentials. After a restore, run the required
 `tests/integration/test_tenant_rls.py` suite with the app, worker and migration URL
 settings against disposable restored data. See [ADR 014: RLS](../adr/014-row-level-security.md).

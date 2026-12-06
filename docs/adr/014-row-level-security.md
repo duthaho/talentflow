@@ -82,7 +82,9 @@ The AC8 benchmark is manual and records per-query p50/p95 and plans in
 `docs/performance/DUTH-67-rls.md`; any p95 regression over 10% blocks acceptance.
 
 `alembic downgrade -1` drops the policies and functions and disables RLS without
-changing rows or columns. Re-upgrade restores it. Stage-1 role/grant settings
+changing rows or columns. Full rollback also restores the previous API release:
+the new calendar adapter requires the lookup function. Apply the migration before
+starting this API release. Re-upgrade restores it. Stage-1 role/grant settings
 remain. Emergency BYPASSRLS on the app role is a human operational decision; the
 startup/readiness gauge and warning expose that state. See the backup/restore
 runbook for role bootstrap and the existing-volume reset requirement.
