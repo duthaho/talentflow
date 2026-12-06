@@ -1,9 +1,51 @@
-# DUTH-67 RLS benchmark — acceptance blocked
+# DUTH-67 RLS benchmark — acceptance remains blocked
 
-The first measured run fails AC8: offer approval inbox p95 regressed **38.61%**,
-above the per-query 10% budget. This evidence is preserved; no repeated runs were
-used to select a passing result. The implementation must not advance to acceptance
-on these results.
+The initial run failed AC8 on offer inbox p95 (+38.61%). After the index and plan
+investigation below, **exactly one** full five-read follow-up was run. It also
+fails the unchanged 10% per-read budget: inbox +11.29%, interviews +10.03%, funnel
++14.11%. Neither run is discarded, averaged away, or selected to claim a pass.
+
+## Once-only follow-up
+
+```sh
+uv run python -m scripts.bench_rls --runs 200 --warmup 50 --cases-per-tenant 2000 --output docs/performance/DUTH-67-rls-indexed-samples.json
+```
+
+Source commit: `827848ecc7db4e4a234fb6c0a94502c5b8c335da`. Identical SQL, seed size,
+200 measured samples per role, 50 warmups, role connections, timing boundary and
+percentile method were retained. The follow-up adds comparative plans and host
+load to the artifact; it does not change planner settings, vacuum the workload,
+increase the budget, or exclude slow observations. It ran with no concurrent
+verification started by this author. The host is still shared: its 1/5/15-minute
+load averages were `[30.09619140625, 25.13232421875, 21.15771484375]` before and
+`[27.26513671875, 24.93798828125, 21.22119140625]` after, on two logical CPUs. Absolute baseline
+p95s rose from the initial 3–11 ms range to 17–34 ms. These conditions prevent a
+causal claim that the remaining deltas are inherent RLS overhead; an idle runner
+is needed to distinguish policy cost from scheduling and maintenance noise.
+There is no acceptance waiver.
+
+| Read | Baseline p50 ms | RLS p50 ms | Baseline p95 ms | RLS p95 ms | p95 delta | Result |
+|---|---:|---:|---:|---:|---:|---|
+| pipeline_board | 8.891 | 8.649 | 20.929 | 21.654 | +3.46% | within budget |
+| candidate_timeline | 5.830 | 6.530 | 17.327 | 16.407 | -5.31% | within budget |
+| interview_list | 13.675 | 13.509 | 34.475 | 37.932 | +10.03% | BLOCKED |
+| offer_approval_inbox | 9.243 | 9.827 | 24.165 | 26.894 | +11.29% | BLOCKED |
+| reporting_funnel | 10.783 | 10.932 | 29.586 | 33.761 | +14.11% | BLOCKED |
+
+[Full follow-up samples and both role plans](DUTH-67-rls-indexed-samples.json)
+are retained. The 10.03% interview result is above budget; it is not rounded down
+to a pass. The script exited 1. The production single-table offer-list plan uses
+`ix_offers_tenant_status_id` with both tenant and status index conditions, reads
+26 rows in ID order, and has no Sort for either role. The joined representative
+benchmark retains its hash join and sort for both roles. The index is a bounded
+production-read optimization, not proof that the original relative gap was caused
+by a missing RLS index. No speculative candidate/covering indexes are shipped.
+
+## Initial run (preserved)
+
+The first measured run failed AC8: offer approval inbox p95 regressed **38.61%**,
+above the per-query 10% budget. The original samples and excerpts below are
+retained unchanged.
 
 ## Reproduction and method
 
@@ -35,10 +77,10 @@ tree applied. Full server version and CPU count are in the raw artifact. The
 container had default Docker CPU/memory allocation (2 logical CPUs reported by
 the benchmark process; Docker reports an 11.65 GiB memory ceiling). Other local verification was
 running on the same host: this adds scheduling noise and limits interpretation;
-it does not waive the failed acceptance threshold. An isolated repeat requires
-an explicit follow-up after investigating this failure, not selecting samples.
+it does not waive the failed acceptance threshold. The single authorized follow-up after investigation is recorded above; no runs
+were selected to obtain a pass.
 
-## Results
+## Initial results
 
 All times are milliseconds.
 
@@ -74,8 +116,8 @@ join/sort; those extra indexes and vacuum changes are not shipped.
 [Diagnostic plans for both roles and all variants](DUTH-67-inbox-plan-diagnostics.json)
 are retained. These are single, cold EXPLAIN observations, not benchmark runs or
 statistical evidence of inherent RLS overhead. The host had a load average above
-20 with two logical CPUs during diagnosis. The once-only follow-up benchmark
-retains the original SQL, 200 samples, 50 warmups and 10% per-read gate, and adds
+20 with two logical CPUs during diagnosis. The once-only follow-up benchmark above
+retained the original SQL, 200 samples, 50 warmups and 10% per-read gate, and added
 both roles' plans plus host load to its artifact. No timing-method or planner
 settings are relaxed.
 
