@@ -214,6 +214,8 @@ jobs:
       - run: uv run alembic downgrade -1
       - run: uv run alembic upgrade head
       - run: uv run alembic current
+      - name: Run required tenant RLS suite without skips
+        run: uv run python -m pytest tests/integration/test_tenant_rls.py --no-cov
       - run: uv run python -m pytest
 
   web:

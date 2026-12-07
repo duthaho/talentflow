@@ -22,6 +22,7 @@ from app.shared.models import (
     User,
 )
 from app.shared.settings import Settings
+from app.shared.tenant_context import bind_tenant
 
 POSTGRES_URL = os.environ.get("DATABASE_URL", "")
 pytestmark = pytest.mark.skipif(
@@ -56,6 +57,7 @@ def test_parallel_commands_execute_once_across_api_instances(monkeypatch, comman
         handler = CreateCandidateHandler
         if command == "approval":
             with first_app.state.session_factory() as session:
+                bind_tenant(session, tenant_id)
                 session.add(User(id=manager))
                 session.flush()
                 session.add(Membership(tenant_id=tenant_id, user_id=manager, role="hiring_manager"))
@@ -124,6 +126,7 @@ def test_parallel_commands_execute_once_across_api_instances(monkeypatch, comman
         assert replay.headers["Idempotent-Replayed"] == "true"
         assert len(executions) == 1
         with first_app.state.session_factory() as session:
+            bind_tenant(session, tenant_id)
             assert session.query(CandidateCase).filter_by(tenant_id=tenant_id).count() == 1
             assert (
                 session.query(AuditEvent)

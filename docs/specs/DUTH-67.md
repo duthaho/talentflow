@@ -42,7 +42,7 @@ Phương-CTO proposed five defaults on the issue. duthaho accepted all five unch
 - The tenant context is set per transaction, in exactly one place, and is fail-closed: with no tenant set, tenant-owned tables return no rows.
 - Every process that can see across tenants does so through a named, registered, logged role.
 - The performance cost is measured, written down and inside the budget.
-- ADR 014 explains the role model, the session context, the bypass rules and the trade-offs, so the pattern can be taught.
+- ADR 016 explains the role model, the session context, the bypass rules and the trade-offs, so the pattern can be taught.
 
 ## Non-goals
 
@@ -71,7 +71,7 @@ Phương-CTO proposed five defaults on the issue. duthaho accepted all five unch
 - **AC7 (migrations).** Given an empty database, when `alembic upgrade head` runs as `talentflow_migrator`, then all policies exist and `alembic downgrade -1` removes them cleanly. The migration is expand-only: it adds policies and grants, and drops no column.
 - **AC8 (performance).** A benchmark script (`scripts/bench_rls.py`) seeds 10 tenants × 2,000 candidate cases with interviews, offers and audit events, then measures p50/p95 over 200 runs of five representative reads: pipeline board list, candidate detail with timeline, interview list, offer approval inbox, and reporting funnel. It runs once as the owner without RLS and once as the app role with RLS. The p95 regression is ≤ 10% for each query. Results and `EXPLAIN` excerpts showing the `tenant_id` index is still used are committed to `docs/performance/DUTH-67-rls.md`.
 - **AC9 (stack still works).** `docker compose up` plus the seed step gives the same working login and hiring flow, and the existing Playwright E2E passes against it.
-- **AC10 (docs).** ADR 014 "Row-Level Security for tenant isolation" is added. The README pattern catalog gets a row. `docs/architecture.md` and the backup/restore runbook name the three roles. New env names are listed by name only.
+- **AC10 (docs).** ADR 016 "Row-Level Security for tenant isolation" is added. The README pattern catalog gets a row. `docs/architecture.md` and the backup/restore runbook name the three roles. New env names are listed by name only.
 
 ## Constraints
 
@@ -84,7 +84,7 @@ Phương-CTO proposed five defaults on the issue. duthaho accepted all five unch
 
 ## Risks
 
-- **Bypass roles are broad.** Every worker can still read across tenants. A bug in a worker is not contained by RLS. Mitigation: the registry, the logged connections and the follow-up in decision 2. This is documented in ADR 014 as an accepted residual risk.
+- **Bypass roles are broad.** Every worker can still read across tenants. A bug in a worker is not contained by RLS. Mitigation: the registry, the logged connections and the follow-up in decision 2. This is documented in ADR 016 as an accepted residual risk.
 - **`users` is not covered** (decision 4). The app role can read any user row. Users hold names and emails.
 - **Silent empty results.** A forgotten tenant context shows up as "no data", not as an error, which can hide bugs. Mitigation: AC4 asserts the context on the request path; tests on Postgres use the app role.
 - **Ownership change in an existing database.** Existing local volumes have tables owned by `talentflow`. The migration must reassign ownership or the runbook must say to recreate the volume. The plan must close this choice and test it.
@@ -143,13 +143,13 @@ Inputs, all posted on DUTH-67 on 2026-12-04: Đông-SA (technical design), Hoàn
 - **Bypass registry and signals.**
   - `DatabaseRole` is a closed enum, and `build_session_factory` requires a role.
   - Each worker engine sets `application_name=talentflow-<worker>` and logs `db.bypass_engine_opened {role, worker, application_name}` once, never the URL.
-  - Postgres runs with `log_connections=on`. ADR 014 states that the *role* is the audit identity and `application_name` is only a label.
+  - Postgres runs with `log_connections=on`. ADR 016 states that the *role* is the audit identity and `application_name` is only a label.
 - **Startup guards.**
   - The API refuses to start if `current_user` is a superuser (B2).
   - It logs `db.app_role_bypasses_rls` as a warning and exports a gauge when the app role has `BYPASSRLS`. This makes the fast-rollback state visible without breaking it.
   - The production settings validator rejects three things: a `DATABASE_URL` whose user is not the app role, placeholder passwords, and the same URL used for app and worker.
 - **Errors.** SQLSTATE `42501` maps to a generic 500 problem+json that does not echo the other tenant's id (AC2).
-- **Advisory lock on `audit_chain_heads`.** This was Đông-SA's open question. Hoàng-Security already rated it low and accepted it: only an attacker-chosen tenant could reach another tenant's lock key, and B7 rules that out. No extra guard. Recorded in ADR 014.
+- **Advisory lock on `audit_chain_heads`.** This was Đông-SA's open question. Hoàng-Security already rated it low and accepted it: only an attacker-chosen tenant could reach another tenant's lock key, and B7 rules that out. No extra guard. Recorded in ADR 016.
 
 ### Threat model: merge blockers checked at `security_review`
 
@@ -163,7 +163,7 @@ Inputs, all posted on DUTH-67 on 2026-12-04: Đông-SA (technical design), Hoàn
 | B6 | The `set_config` value is bound as a parameter and its format is validated. | An injection-string unit test and a parameter-capture test. |
 | B7 | The request tenant comes only from the validated actor. | In header mode, `X-Tenant-Id: B` from a member of A gets 403, and statement capture shows no query with tenant B outside the membership check. |
 
-Accepted residual risks, recorded in ADR 014:
+Accepted residual risks, recorded in ADR 016:
 - the worker bypass is broad (decision 2);
 - `users` has no RLS (decision 4);
 - SQL injection in the API could call `set_config`;
@@ -224,7 +224,7 @@ Both slices are for Quốc-BE. Each goes through `code_review → security_revie
   - the `42501` → 500 mapping;
   - the isolation suite and the metadata guard test;
   - `scripts/bench_rls.py` and `docs/performance/DUTH-67-rls.md`;
-  - ADR 014, the README catalog row and `docs/architecture.md`.
+  - ADR 016, the README catalog row and `docs/architecture.md`.
 - **Acceptance:**
   - spec AC1–AC5, AC4a and AC8, the policies part of AC7, and AC10;
   - B4, B5, B6 and B7;

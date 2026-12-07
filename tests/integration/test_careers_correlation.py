@@ -10,6 +10,7 @@ from sqlalchemy import select
 from app.main import create_app
 from app.modules.audit.persistence import AuditEvent
 from app.shared.settings import Settings
+from app.shared.tenant_context import bind_tenant
 from tests.integration.test_public_careers import apply
 from tests.integration.test_tenant_rbac import bootstrap_tenant
 
@@ -68,6 +69,7 @@ def test_apply_persists_validated_correlation_id(database_url, untrusted_id, tmp
         assert validated_id != untrusted_id
         UUID(validated_id)
         with app.state.session_factory() as session:
+            bind_tenant(session, tenant["id"])
             events = session.scalars(
                 select(AuditEvent).where(
                     AuditEvent.tenant_id == tenant["id"],

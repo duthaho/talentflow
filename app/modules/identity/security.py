@@ -7,6 +7,7 @@ from sqlalchemy import select
 from app.modules.identity.application.authentication import AuthenticationError, TokenValidator
 from app.modules.organization.persistence import Membership
 from app.shared.database import forbidden
+from app.shared.tenant_context import bind_tenant
 
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "tenant_admin": frozenset(
@@ -73,6 +74,10 @@ def resolve_actor(
     if not tenant_id or not actor_id:
         raise forbidden("X-Tenant-Id and X-Actor-Id headers are required")
     with request.app.state.session_factory() as session:
+        try:
+            bind_tenant(session, tenant_id)
+        except ValueError as error:
+            raise forbidden("Invalid tenant identifier") from error
         membership = session.scalar(
             select(Membership).where(
                 Membership.tenant_id == tenant_id, Membership.user_id == actor_id
@@ -80,8 +85,10 @@ def resolve_actor(
         )
     if membership is None:
         raise forbidden("Actor is not a member of this tenant")
-    request.state.actor_id = actor_id
-    return ActorContext(tenant_id=tenant_id, actor_id=actor_id, role=membership.role)
+    actor = ActorContext(tenant_id=tenant_id, actor_id=actor_id, role=membership.role)
+    request.state.actor_id = actor.actor_id
+    request.state.tenant_id = actor.tenant_id
+    return actor
 
 
 def require(permission: str):

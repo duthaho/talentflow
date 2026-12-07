@@ -159,7 +159,7 @@ def test_grants_upgrade_downgrade_and_reupgrade_as_migrator(monkeypatch):
         )
         config = Config()
         config.set_main_option("script_location", "migrations")
-        command.upgrade(config, "head")
+        command.upgrade(config, "d210a001")
         with runtime.connect() as c:
             assert c.scalar(text("SELECT count(*) FROM candidate_cases")) == 0
         command.downgrade(config, "-1")
@@ -175,6 +175,6 @@ def test_grants_upgrade_downgrade_and_reupgrade_as_migrator(monkeypatch):
                 ),
                 {"schema": schema},
             )
-        command.upgrade(config, "head")
+        command.upgrade(config, "d210a001")
         with runtime.connect() as c:
             assert c.scalar(text("SELECT count(*) FROM candidate_cases")) == 0

@@ -8,7 +8,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import inspect, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import sessionmaker
 
 from app.modules.audit.persistence import AuditEvent
 from app.modules.organization.application.set_requisition_publication import (
@@ -18,6 +18,7 @@ from app.modules.organization.infrastructure.sqlalchemy_repository import (
     SqlAlchemyOrganizationRepository,
     SqlAlchemyUnitOfWork,
 )
+from app.shared.tenant_context import bind_tenant, install_tenant_context
 from tests.postgres import isolated_schema
 
 
@@ -33,6 +34,8 @@ def publication_database():
 )
 def test_postgres_migration_and_concurrent_publication(monkeypatch, publication_database):
     setup, runtime = publication_database
+    sessions = sessionmaker(runtime)
+    install_tenant_context(sessions)
     monkeypatch.setenv("MIGRATION_DATABASE_URL", setup.url.render_as_string(hide_password=False))
     config = Config()
     config.set_main_option("script_location", "migrations")
@@ -67,7 +70,8 @@ def test_postgres_migration_and_concurrent_publication(monkeypatch, publication_
     barrier = Barrier(2)
 
     def publish():
-        with Session(runtime) as session:
+        with sessions() as session:
+            bind_tenant(session, "publication-tenant")
             handler = SetRequisitionPublicationHandler(
                 SqlAlchemyOrganizationRepository(session), SqlAlchemyUnitOfWork(session)
             )
@@ -83,7 +87,8 @@ def test_postgres_migration_and_concurrent_publication(monkeypatch, publication_
     with ThreadPoolExecutor(max_workers=2) as executor:
         first, second = executor.map(lambda _: publish(), range(2))
     assert first.published and first.published_at == second.published_at
-    with Session(runtime) as session:
+    with sessions() as session:
+        bind_tenant(session, "publication-tenant")
         assert (
             len(
                 session.scalars(

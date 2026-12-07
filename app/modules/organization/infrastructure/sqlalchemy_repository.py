@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.modules.audit.persistence import append_audit
 from app.modules.organization.application.ports import RequisitionPage, RequisitionView, TenantView
 from app.modules.organization.persistence import Membership, Requisition, Tenant, User
+from app.shared.tenant_context import bind_tenant
 
 
 def requisition_view(record: Requisition) -> RequisitionView:
@@ -36,6 +37,7 @@ class SqlAlchemyOrganizationRepository:
         user = self._session.get(User, admin_id) or User(id=admin_id)
         self._session.add_all([tenant, user])
         self._session.flush()
+        bind_tenant(self._session, tenant.id)
         self._session.add_all(
             [
                 Membership(tenant_id=tenant.id, user_id=user.id, role="tenant_admin"),

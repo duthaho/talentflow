@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.modules.audit.persistence import append_audit
@@ -16,6 +16,14 @@ from app.modules.organization.persistence import Membership
 class SqlAlchemyCalendarRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def feed_tenant(self, token_hash: str) -> str | None:
+        if self._session.get_bind().dialect.name == "postgresql":
+            return self._session.scalar(
+                text("SELECT public.calendar_feed_tenant(:token_hash)"), {"token_hash": token_hash}
+            )
+        row = self.get_active_by_token_hash(token_hash=token_hash, now=datetime.now(UTC))
+        return row.tenant_id if row else None
 
     def interviewer_exists(self, *, tenant_id: str, interviewer_id: str) -> bool:
         return (

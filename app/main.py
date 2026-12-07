@@ -35,6 +35,7 @@ from app.shared.rate_limit import (
 )
 from app.shared.settings import Settings
 from app.shared.system_users import ensure_system_users
+from app.shared.tenant_context import install_tenant_context
 
 
 def create_app(database_url: str | None = None, app_settings: Settings | None = None) -> FastAPI:
@@ -43,6 +44,7 @@ def create_app(database_url: str | None = None, app_settings: Settings | None = 
     configure_logging()
     engine = build_engine(database_url or runtime_settings.database_url)
     session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    install_tenant_context(session_factory)
     rate_limiter = (
         RedisFixedWindowRateLimiter(runtime_settings.redis_url)
         if runtime_settings.redis_url

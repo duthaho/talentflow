@@ -30,6 +30,7 @@ from app.modules.organization.infrastructure.sqlalchemy_repository import (
 from app.shared.database import SessionDep
 from app.shared.observability import careers_applications
 from app.shared.rate_limit import client_identifier
+from app.shared.tenant_context import bind_tenant
 
 router = APIRouter(prefix="/v1/public", tags=["public"])
 
@@ -70,6 +71,7 @@ def tenant_or_404(session, slug):
     tenant = SqlAlchemyApplicationRepository(session).tenant(slug)
     if tenant is None:
         raise HTTPException(404, "Tenant not found")
+    bind_tenant(session, tenant.id)
     return tenant
 
 

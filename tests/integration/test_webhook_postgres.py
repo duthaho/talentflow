@@ -24,6 +24,7 @@ from app.modules.webhooks.infrastructure.worker import WebhookWorker
 from app.shared.database import DatabaseRole, DatabaseWorker, build_session_factory
 from app.shared.rabbitmq import RabbitBroker
 from app.shared.settings import Settings
+from app.shared.tenant_context import bind_tenant
 
 DB_URL = os.getenv("DUTH62_TEST_DATABASE_URL", "")
 pytestmark = pytest.mark.skipif(
@@ -68,6 +69,7 @@ def register(pg_api, url="https://receiver.example/hook"):
 def queue(pg_api, endpoint, count=1):
     now = datetime.now(UTC)
     with pg_api[0].state.session_factory.begin() as session:
+        bind_tenant(session, pg_api[2]["X-Tenant-Id"])
         for _ in range(count):
             ident = str(uuid4())
             session.add(
@@ -145,8 +147,8 @@ def test_redelivery_pending_uniqueness_and_four_inflight_leases(pg_api):
         )
         for _ in range(5)
     ]
-    # The query is global, so isolate every other tenant's pending fixtures first.
-    with app.state.session_factory.begin() as session:
+    # Worker setup is explicitly cross-tenant; the API role cannot clean other tenants.
+    with app.state.worker_sessions.begin() as session:
         for row in session.scalars(
             select(Delivery).where(
                 Delivery.tenant_id != headers["X-Tenant-Id"], Delivery.status == "pending"
@@ -161,6 +163,7 @@ def test_redelivery_pending_uniqueness_and_four_inflight_leases(pg_api):
     for runner in runners:
         runner.release_leases()
     with app.state.session_factory.begin() as session:
+        bind_tenant(session, headers["X-Tenant-Id"])
         rows = list(
             session.scalars(select(Delivery).where(Delivery.tenant_id == headers["X-Tenant-Id"]))
         )
@@ -178,7 +181,8 @@ def test_redelivery_pending_uniqueness_and_four_inflight_leases(pg_api):
             )
         )
     assert sorted(r.status_code for r in results) == [202, 409]
-    with app.state.session_factory.begin() as session:
+    # Exercise the composite FK independently of RLS (which rejects this earlier).
+    with app.state.worker_sessions.begin() as session:
         with pytest.raises(IntegrityError), session.begin_nested():
             session.add(
                 Subscription(
@@ -256,6 +260,7 @@ def test_real_rabbit_fanout_and_pinned_signed_http(pg_api):
         # Publisher confirms and queue ordering make both messages available without polling.
         consumer.drain()
         with app.state.session_factory() as session:
+            bind_tenant(session, headers["X-Tenant-Id"])
             rows = list(
                 session.scalars(
                     select(Delivery).where(
@@ -275,6 +280,7 @@ def test_real_rabbit_fanout_and_pinned_signed_http(pg_api):
         # Claim directly to avoid unrelated pending fixtures from earlier tests.
         now = datetime.now(UTC)
         with app.state.session_factory.begin() as session:
+            bind_tenant(session, headers["X-Tenant-Id"])
             row = session.get(Delivery, ident)
             row.leased_until = now + timedelta(seconds=60)
             lease = aware(row.leased_until)
@@ -283,6 +289,7 @@ def test_real_rabbit_fanout_and_pinned_signed_http(pg_api):
         verify(endpoint["secret"]["value"], seen[0][0], seen[0][1])
         assert seen[0][0]["webhook-id"] == event["id"]
         with app.state.session_factory() as session:
+            bind_tenant(session, headers["X-Tenant-Id"])
             assert session.get(Delivery, ident).status == "succeeded"
     finally:
         broker.close()

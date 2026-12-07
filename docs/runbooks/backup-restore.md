@@ -122,3 +122,19 @@ When you do not need the data, `docker compose down -v` deletes all volumes and 
 ## Verification record
 
 Verified on 2026-11-24 against `docker-compose.yml` at `db1f7bc` (Docker 29.4, Compose v5.1, `postgres:17-alpine`): dump, scratch restore (Alembic revision and row count matched), destructive `--clean` restore, and attachment volume tar round-trip.
+
+
+### Tenant RLS policy rollback
+
+Migration `d211a001` adds policies and functions, without changing stored rows or
+columns. At head `d211a002`, `alembic downgrade -1` removes only the inbox index
+and retains RLS. Running `alembic downgrade d210a001` as the migrator removes both
+DUTH-211 revisions, including those policies,
+disables RLS, and removes both lookup functions. Re-upgrade restores isolation.
+For a full rollback, stop the API, downgrade, then start the previous API release.
+The new calendar adapter requires the lookup function and cannot keep serving
+feeds after that function is removed. This leaves the stage-1 role grants intact.
+The API still uses only the app URL;
+never restore using app or worker credentials. After a restore, run the required
+`tests/integration/test_tenant_rls.py` suite with the app, worker and migration URL
+settings against disposable restored data. See [ADR 016: RLS](../adr/016-row-level-security.md).
