@@ -231,7 +231,7 @@ Each consumer records `(consumer, event_id)` in an inbox table in the same trans
 
 - `AUTH_MODE=oidc_jwt`: the API validates signature, issuer, audience and expiry against the configured JWKS (`app/modules/identity/infrastructure/jwt_validator.py`), refreshing keys once on an unknown `kid`. The token must carry `sub` and a `tenant_id` claim; `sub` is used as the local actor id, then tenant membership and role permissions are checked (`app/modules/identity/security.py`).
 - `AUTH_MODE=development_headers`: `X-Tenant-Id` and `X-Actor-Id`, rejected by settings validation in production.
-- Every aggregate lookup and write is tenant-scoped in the application; Row-Level Security adds a database-level guard in stage 7.
+- Every aggregate lookup and write is tenant-scoped in the application; Row-Level Security enforces a database-level guard on tenant tables.
 
 <!-- permission-matrix:start -->
 | Permission | `tenant_admin` | `recruiter` | `auditor` | `hiring_manager` | `interviewer` |

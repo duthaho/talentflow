@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
+from app.api.public_careers_router import tenant_or_404
 from app.main import create_app
 from app.modules.attachments.application.attachment_service import (
     MalwareScannerUnavailableError,
@@ -19,6 +20,7 @@ from app.modules.organization.persistence import Membership
 from app.modules.retention.infrastructure.sqlalchemy_repository import SqlAlchemyRetentionRepository
 from app.modules.retention.persistence import RetentionPolicy
 from app.shared.events import envelope
+from app.shared.observability import careers_applications
 from app.shared.settings import Settings
 from tests.integration.test_event_producers import validate
 from tests.integration.test_tenant_rbac import bootstrap_tenant
@@ -179,6 +181,29 @@ def test_honeypot_identical_success_no_scan_or_writes(careers):
         scanner.assert_not_called()
     assert counts(careers) == [0, 0, 0, 0]
     assert _outbox_events(careers) == []
+
+
+@pytest.mark.parametrize("honeypot", [False, True])
+def test_unknown_slug_preserves_response_metrics_and_honeypot_no_lookup(careers, honeypot):
+    metric = careers_applications.labels(outcome="honeypot" if honeypot else "rejected")
+    before = metric._value.get()
+    with patch("app.api.public_careers_router.tenant_or_404", wraps=tenant_or_404) as lookup:
+        result = apply(
+            careers,
+            {"website": "spam" if honeypot else ""},
+            url="/v1/public/tenants/unknown/requisitions/unknown/applications",
+        )
+        if honeypot:
+            lookup.assert_not_called()
+        else:
+            lookup.assert_called_once()
+    assert result.status_code == (202 if honeypot else 404)
+    if honeypot:
+        assert result.json() == {"status": "received"}
+    else:
+        assert result.json()["detail"] == "Requisition not found"
+    assert metric._value.get() == before + 1
+    assert counts(careers) == [0, 0, 0, 0]
 
 
 @pytest.mark.parametrize(

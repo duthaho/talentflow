@@ -2,6 +2,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
+from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -27,6 +28,7 @@ from app.modules.organization.application.list_public_requisitions import (
 from app.modules.organization.infrastructure.sqlalchemy_repository import (
     SqlAlchemyPublicRequisitionRepository,
 )
+from app.modules.organization.persistence import Tenant
 from app.shared.database import SessionDep
 from app.shared.observability import careers_applications
 from app.shared.rate_limit import client_identifier
@@ -68,11 +70,12 @@ class Received(BaseModel):
 
 
 def tenant_or_404(session, slug):
-    tenant = SqlAlchemyApplicationRepository(session).tenant(slug)
-    if tenant is None:
+    tenant_id = session.scalar(select(Tenant.id).where(Tenant.slug == slug))
+    if tenant_id is None:
         raise HTTPException(404, "Tenant not found")
-    bind_tenant(session, tenant.id)
-    return tenant
+    bind_tenant(session, tenant_id)
+    # Retention policy is tenant-scoped: read it only after the explicit bind.
+    return SqlAlchemyApplicationRepository(session).tenant(slug)
 
 
 @router.get("/tenants/{slug}/requisitions", response_model=PublicListing)
@@ -176,6 +179,13 @@ async def apply(slug: str, requisition_id: str, request: Request, session: Sessi
                 raise HTTPException(422, "Invalid application form") from error
             raise
         session.info["careers_correlation_id"] = application.correlation_id
+        if not application.fields.get("website"):
+            try:
+                await run_in_threadpool(tenant_or_404, session, slug)
+            except HTTPException as error:
+                if error.status_code == 404:
+                    raise ApplicationError(404, "Requisition not found") from error
+                raise
         outcome = await run_in_threadpool(
             SubmitApplicationHandler(
                 SqlAlchemyApplicationRepository(session),

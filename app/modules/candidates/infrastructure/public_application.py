@@ -17,7 +17,6 @@ from app.modules.candidates.persistence import CandidateConsent
 from app.modules.organization.persistence import Requisition, Tenant
 from app.modules.retention.persistence import RetentionPolicy
 from app.shared.events import record_event
-from app.shared.tenant_context import bind_tenant
 
 
 class SqlAlchemyApplicationRepository:
@@ -28,7 +27,6 @@ class SqlAlchemyApplicationRepository:
         record = self.session.scalar(select(Tenant).where(Tenant.slug == slug))
         if record is None:
             return None
-        bind_tenant(self.session, record.id)
         days = self.session.scalar(
             select(RetentionPolicy.retention_days).where(RetentionPolicy.tenant_id == record.id)
         )
