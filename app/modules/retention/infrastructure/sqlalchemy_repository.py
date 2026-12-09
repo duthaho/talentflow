@@ -112,6 +112,7 @@ class SqlAlchemyRetentionRepository:
                 CandidateCase.terminal_at <= now - timedelta(days=policy.retention_days),
                 ~hold_exists,
             )
+            .order_by(CandidateCase.id)
             .with_for_update()
             .execution_options(populate_existing=True)
         ).all()
