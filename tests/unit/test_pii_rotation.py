@@ -256,3 +256,62 @@ def test_destroy_retries_partial_delete_and_checks_both_404s():
     assert not present
     assert reads[-2:] == list(names)
     service.close()
+
+
+def test_missing_tenant_never_calls_key_service(graph):
+    engine, service, _, _, _ = graph
+
+    def forbidden(tenant):
+        pytest.fail("Missing tenant must not reach OpenBao")
+
+    service.rotate_kek = forbidden
+    with Session(engine) as s, pytest.raises(ValueError, match="Tenant not found"):
+        rotate(s, service, str(uuid4()))
+
+
+def test_destroy_audit_commit_failure_prevents_key_deletion(graph, monkeypatch):
+    engine, service, tenant, _, old = graph
+    with Session(engine) as s:
+
+        def fail_commit():
+            raise RuntimeError("Audit unavailable")
+
+        monkeypatch.setattr(s, "commit", fail_commit)
+        with pytest.raises(RuntimeError, match="Audit unavailable"):
+            destroy(s, service, tenant)
+        s.rollback()
+    assert service.unwrap_deks(tenant, [old.wrapped]) == [old.plaintext]
+    with Session(engine) as s:
+        assert s.scalar(select(AuditEvent)) is None
+
+
+@pytest.mark.parametrize("operator", ["", " ", "x" * 129, "operator\nforged", "\u202eoperator"])
+def test_operator_identity_rejects_empty_or_log_control_characters(operator):
+    import argparse
+
+    with pytest.raises(argparse.ArgumentTypeError):
+        pii_keys.operator_id(operator)
+
+
+def test_destroy_requires_confirmation_and_operator_before_credentials(monkeypatch):
+    with pytest.raises(SystemExit):
+        pii_keys.main(["destroy-tenant", "--tenant", str(uuid4())])
+
+    def eof(prompt):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", eof)
+    with pytest.raises(SystemExit):
+        pii_keys.main(["destroy-tenant", "--tenant", str(uuid4()), "--operator", "operator"])
+
+
+def test_incomplete_rewrap_response_rolls_back(graph):
+    engine, service, tenant, case, old = graph
+    with Session(engine) as s:
+        rotate(s, service, tenant)
+        s.commit()
+        service.rewrap = lambda *args: []
+        with pytest.raises(PiiIntegrityError):
+            rewrap_batch(s, service, tenant, 2)
+        s.rollback()
+        assert s.get(CandidateDataKey, case).wrapped_dek == old.wrapped
