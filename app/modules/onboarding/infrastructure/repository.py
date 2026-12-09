@@ -23,6 +23,7 @@ from app.modules.onboarding.domain.policy import (
 from app.modules.onboarding.infrastructure.candidates import SqlCandidatesReader
 from app.modules.onboarding.infrastructure.models import Saga, Step, Task, Tombstone
 from app.modules.onboarding.recipients import recipients_for
+from app.shared.crypto.ports import KeyServiceUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -286,6 +287,8 @@ class SqlAlchemySagaRepository:
                         if step.step in self.faults:
                             raise RuntimeError("injected")
                         self._local(session, saga, step, now, undo)
+                except KeyServiceUnavailable:
+                    raise
                 except Exception as error:
                     self._failure(session, saga, step, steps, now, error, undo)
                 else:

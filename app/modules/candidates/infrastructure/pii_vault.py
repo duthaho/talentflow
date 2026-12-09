@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.candidates.domain.pii_terms import email_input, name_input, name_tokens
 from app.modules.candidates.infrastructure.models import CandidateCase, CandidateDataKey, now_utc
-from app.shared.crypto.envelope import associated_data, seal
+from app.shared.crypto.envelope import associated_data, open_value, seal
 from app.shared.crypto.ports import KeyDestroyed, PiiIntegrityError, wrap_version
 
 logger = logging.getLogger(__name__)
@@ -35,12 +35,14 @@ class CandidatePiiVault:
 
     def _guard(self, tenant_id):
         request = self.session.info.get("event_request")
-        tenant = (
-            getattr(request.state, "tenant_id", None) if request is not None else None
-        ) or self.session.info.get("tenant_id")
-        # Bypass jobs have no request; their caller selects a row then joins its key
-        # on BOTH case id and tenant. An API request must always have bound context.
-        if (request is not None or tenant is not None) and tenant != tenant_id:
+        verified = getattr(request.state, "tenant_id", None) if request is not None else None
+        bound = self.session.info.get("tenant_id")
+        # Request-bound and explicitly bound sessions must agree before any
+        # crypto operation. Bypass workers take their tenant from the row.
+        contexts = [tenant for tenant in (verified, bound) if tenant is not None]
+        if (request is not None and not contexts) or any(
+            tenant != tenant_id for tenant in contexts
+        ):
             logger.error("pii.tenant_context_mismatch")
             raise PiiIntegrityError() from None
 
@@ -50,6 +52,103 @@ class CandidatePiiVault:
             key,
             aad=associated_data(table=table, column=column, tenant_id=tenant, row_id=row_id),
         )
+
+    def _open(self, value, key, table, column, tenant, row_id):
+        if value is None:
+            raise PiiIntegrityError() from None
+        return open_value(
+            value,
+            key,
+            aad=associated_data(table=table, column=column, tenant_id=tenant, row_id=row_id),
+        )
+
+    def open_cases(self, tenant_id, rows, *, fields=("first_name", "last_name", "email")):
+        """One unwrap per tenant page, retaining keys only in the current UoW."""
+        self._guard(tenant_id)
+        rows = list(rows)
+        if any(row.tenant_id != tenant_id for row in rows):
+            logger.error("pii.tenant_context_mismatch")
+            raise PiiIntegrityError() from None
+        cache = self.session.info.setdefault("pii_deks", {})
+        missing = {r.id for r in rows if r.anonymized_at is None and (tenant_id, r.id) not in cache}
+        if missing:
+            keys = self.session.scalars(
+                select(CandidateDataKey).where(
+                    CandidateDataKey.tenant_id == tenant_id,
+                    CandidateDataKey.candidate_case_id.in_(missing),
+                )
+            ).all()
+            if len(keys) != len(missing):
+                logger.error("pii.live_key_missing")
+                raise PiiIntegrityError() from None
+            unwrapped = self.service.unwrap_deks(tenant_id, [k.wrapped_dek for k in keys])
+            if len(unwrapped) != len(keys):
+                for key in unwrapped:
+                    key[:] = b"\0" * len(key)
+                raise PiiIntegrityError() from None
+            cache.update(
+                ((tenant_id, k.candidate_case_id), raw)
+                for k, raw in zip(keys, unwrapped, strict=True)
+            )
+        result = {}
+        for row in rows:
+            if row.anonymized_at is not None:
+                result[row.id] = dict(
+                    first_name="Redacted",
+                    last_name="Candidate",
+                    email=f"purged+{row.id}@redacted.invalid",
+                )
+            else:
+                result[row.id] = {
+                    col: self._open(
+                        getattr(row, col + "_enc"),
+                        cache[(tenant_id, row.id)],
+                        "candidate_cases",
+                        col + "_enc",
+                        tenant_id,
+                        row.id,
+                    )
+                    for col in fields
+                }
+        return result
+
+    def open_consent(self, record, consent):
+        if record.anonymized_at is not None:
+            return None
+        self._guard(record.tenant_id)
+        if consent.tenant_id != record.tenant_id or consent.candidate_case_id != record.id:
+            raise PiiIntegrityError() from None
+        return self._open(
+            consent.text_enc,
+            self._key(record),
+            "candidate_consents",
+            "text_enc",
+            record.tenant_id,
+            record.id,
+        )
+
+    def open_body(self, record):
+        case = self.lock_case(record.tenant_id, record.subject_id)
+        if case is None or case.anonymized_at is not None:
+            raise KeyDestroyed() from None
+        return json.loads(
+            self._open(
+                record.body_enc,
+                self._key(case),
+                "idempotency_records",
+                "body_enc",
+                record.tenant_id,
+                record.id,
+            )
+        )
+
+    def email_index(self, tenant_id, email):
+        self._guard(tenant_id)
+        return self.service.blind_index(tenant_id, [email_input(email)])[0]
+
+    def name_indexes(self, tenant_id, tokens):
+        self._guard(tenant_id)
+        return self.service.blind_index(tenant_id, [name_input(token) for token in tokens])
 
     def _key(self, record, *, create=False):
         self._guard(record.tenant_id)

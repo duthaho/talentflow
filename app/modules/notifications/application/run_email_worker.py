@@ -41,6 +41,7 @@ def main() -> None:
         settings.database_url, role=DatabaseRole.WORKER, worker=DatabaseWorker.NOTIFICATION
     )
     key_service = build_key_service(settings)
+    sessions.configure(info={"key_service": key_service})
     broker = RabbitBroker(settings.rabbitmq_url.get_secret_value())
     consumer = NotificationConsumer(sessions, broker)
     worker = DeliveryWorker(

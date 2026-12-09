@@ -26,7 +26,6 @@ def now_utc() -> datetime:
 class CandidateCase(Base):
     __tablename__ = "candidate_cases"
     __table_args__ = (
-        UniqueConstraint("tenant_id", "email", name="uq_candidate_case_tenant_email"),
         UniqueConstraint("id", "tenant_id", name="uq_candidate_case_id_tenant"),
         UniqueConstraint("tenant_id", "email_bidx", name="uq_candidate_case_tenant_email_bidx"),
         Index("ix_candidate_cases_name_tokens_bidx", "name_tokens_bidx", postgresql_using="gin"),
