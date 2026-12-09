@@ -19,29 +19,29 @@
     "capture": "node scripts/capture-screens.mjs"
   },
   "dependencies": {
-    "next": "16.4.6",
+    "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@lhci/cli": "0.16.1",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@tailwindcss/turbopack": "4.3.5",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
-    "@testing-library/user-event": "14.6.13",
+    "@testing-library/user-event": "14.6.14",
     "@types/node": "22.20.7",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.3.0",
+    "@vitejs/plugin-react": "6.3.1",
     "eslint": "10.16.0",
-    "eslint-config-next": "16.4.6",
+    "eslint-config-next": "16.5.0",
     "jsdom": "31.0.1",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "vitest": "5.1.2",
-    "wrangler": "4.169.1"
+    "wrangler": "4.171.0"
   },
   "engines": {
     "node": ">=22.12"
