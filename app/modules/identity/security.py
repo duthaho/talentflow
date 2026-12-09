@@ -16,6 +16,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "onboarding:manage",
             "requisition:create",
             "candidate:create",
+            "candidate:pii:read",
             "candidate:transition",
             "candidate:attachment",
             "calendar:manage",
@@ -31,6 +32,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         {
             "requisition:create",
             "candidate:create",
+            "candidate:pii:read",
             "candidate:transition",
             "candidate:attachment",
             "calendar:manage",

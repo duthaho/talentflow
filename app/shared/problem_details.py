@@ -33,6 +33,7 @@ PROBLEM_TYPES = frozenset(
         "internal-error",
         "service-unavailable",
         "key-service-unavailable",
+        "idempotency-result-purged",
     }
 )
 

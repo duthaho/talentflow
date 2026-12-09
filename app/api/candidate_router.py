@@ -5,6 +5,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from pydantic import BeforeValidator
 
+from app.api.candidate_presenter import present_candidate
 from app.api.conditional_requests import (
     CONDITIONAL_RESPONSES,
     ETAG_RESPONSE,
@@ -41,6 +42,7 @@ from app.modules.candidates.application.transition_candidate import (
     TransitionCandidateCommand,
     TransitionCandidateHandler,
 )
+from app.modules.candidates.domain.pii_terms import EmptyCandidateQuery, parse_candidate_query
 from app.modules.candidates.infrastructure.models import CandidateCase
 from app.modules.candidates.infrastructure.sqlalchemy_repository import (
     SqlAlchemyAuditRecorder,
@@ -48,7 +50,8 @@ from app.modules.candidates.infrastructure.sqlalchemy_repository import (
     SqlAlchemyRequisitionRepository,
     SqlAlchemyUnitOfWork,
 )
-from app.modules.identity.security import ActorContext, require
+from app.modules.candidates.pii import CandidatePiiVault
+from app.modules.identity.security import ActorContext, permissions_for, require
 from app.modules.offers.infrastructure.sqlalchemy_repository import SqlAlchemyOfferRepository
 from app.modules.workflow.domain.candidate_state_machine import InvalidTransitionError
 from app.shared.concurrency import (
@@ -65,6 +68,10 @@ def _normalize_search_term(value: str | None) -> str | None:
         return None
     if any(unicodedata.category(character) == "Cc" for character in value):
         raise ValueError("Search term must not contain control characters")
+    try:
+        parse_candidate_query(value)
+    except EmptyCandidateQuery:
+        raise ValueError("Invalid candidate query") from None
     return value.strip()
 
 
@@ -74,6 +81,7 @@ router = APIRouter(route_class=CommandRoute)
 @router.get("/v1/candidate-cases", response_model=CandidateListResponse)
 def list_candidate_cases(
     session: SessionDep,
+    response: Response,
     actor: ActorContext = Depends(require("tenant:read")),
     stage: str | None = None,
     requisition_id: str | None = None,
@@ -84,11 +92,13 @@ def list_candidate_cases(
         Query(
             min_length=2,
             max_length=100,
-            description="Case-insensitive substring of name or email; trimmed, literal wildcards, no control characters.",
+            description="Exact email, or whole name words; trimmed, 2–100 characters, no controls. Email queries require candidate:pii:read.",
         ),
         BeforeValidator(_normalize_search_term),
     ] = None,
 ) -> CandidateListResponse:
+    if q is not None and "@" in q and "candidate:pii:read" not in permissions_for(actor.role):
+        raise HTTPException(403, "Email search requires candidate:pii:read")
     page = ListCandidatesHandler(SqlAlchemyCandidateRepository(session)).handle(
         ListCandidatesQuery(
             tenant_id=actor.tenant_id,
@@ -99,8 +109,9 @@ def list_candidate_cases(
             q=q,
         )
     )
+    response.headers["Cache-Control"] = "private, no-store"
     return CandidateListResponse(
-        items=[CandidateListItem(**item.__dict__) for item in page.items],
+        items=[CandidateListItem(**present_candidate(item.__dict__, actor)) for item in page.items],
         next_cursor=page.next_cursor,
         total=page.total,
     )
@@ -127,7 +138,7 @@ def get_candidate_case(
         ) from error
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["ETag"] = etag(detail.version)
-    return CandidateCaseDetailResponse(**detail.__dict__)
+    return CandidateCaseDetailResponse(**present_candidate(detail.__dict__, actor))
 
 
 @router.post(
@@ -136,6 +147,7 @@ def get_candidate_case(
 def create_candidate_case(
     payload: CreateCandidateCaseRequest,
     request: Request,
+    response: Response,
     session: SessionDep,
     actor: ActorContext = Depends(require("candidate:create")),
     correlation_id: str | None = Header(default=None, alias="X-Correlation-Id"),
@@ -165,14 +177,20 @@ def create_candidate_case(
         ) from error
     except CandidateEmailAlreadyExistsError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    response.headers["Cache-Control"] = "private, no-store"
+    record = session.get(CandidateCase, created.candidate.id)
+    pii = CandidatePiiVault(session).open_cases(actor.tenant_id, [record])[record.id]
     return CandidateCaseResponse(
-        id=created.candidate.id,
-        requisition_id=created.candidate.requisition_id,
-        first_name=created.first_name,
-        last_name=created.last_name,
-        email=created.email,
-        stage=created.candidate.stage.value,
-        version=created.candidate.version,
+        **present_candidate(
+            dict(
+                id=record.id,
+                requisition_id=record.requisition_id,
+                stage=record.stage,
+                version=record.version,
+                **pii,
+            ),
+            actor,
+        )
     )
 
 
@@ -254,14 +272,19 @@ def transition_candidate_case_stage(
         ) from error
     record = session.get(CandidateCase, transitioned.id)
     assert record is not None
+    response.headers["Cache-Control"] = "private, no-store"
     response.headers["ETag"] = etag(transitioned.version)
+    pii = CandidatePiiVault(session).open_cases(actor.tenant_id, [record])[record.id]
     return CandidateCaseResponse(
-        id=record.id,
-        requisition_id=record.requisition_id,
-        first_name=record.first_name,
-        last_name=record.last_name,
-        email=record.email,
-        hire_start_date=record.hire_start_date,
-        stage=transitioned.stage.value,
-        version=transitioned.version,
+        **present_candidate(
+            dict(
+                id=record.id,
+                requisition_id=record.requisition_id,
+                **pii,
+                hire_start_date=record.hire_start_date,
+                stage=transitioned.stage.value,
+                version=transitioned.version,
+            ),
+            actor,
+        )
     )
