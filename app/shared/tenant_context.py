@@ -18,7 +18,12 @@ def _validate(tenant_id: str) -> str:
 
 def bind_tenant(session: Session, tenant_id: str) -> None:
     """Bind a validated tenant, including when a public lookup already began a transaction."""
-    session.info["tenant_id"] = _validate(tenant_id)
+    tenant_id = _validate(tenant_id)
+    request = session.info.get("event_request")
+    verified_tenant = getattr(request.state, "tenant_id", None) if request is not None else None
+    if verified_tenant is not None and verified_tenant != tenant_id:
+        raise ValueError("Cannot rebind a verified request to another tenant")
+    session.info["tenant_id"] = tenant_id
     if session.in_transaction() and session.get_bind().dialect.name == "postgresql":
         session.connection().execute(_SET_TENANT, {"tenant_id": tenant_id})
 
@@ -31,7 +36,7 @@ def install_tenant_context(factory: sessionmaker[Session]) -> None:
         if connection.dialect.name != "postgresql":
             return
         request = session.info.get("event_request")
-        tenant_id = session.info.get("tenant_id") or (
+        tenant_id = (
             getattr(request.state, "tenant_id", None) if request is not None else None
-        )
+        ) or session.info.get("tenant_id")
         connection.execute(_SET_TENANT, {"tenant_id": _validate(tenant_id) if tenant_id else ""})

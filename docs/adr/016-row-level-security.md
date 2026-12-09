@@ -29,7 +29,9 @@ context match no rows; other non-bypass roles have no matching policy.
 `set_config(..., true)`. This also rebinds after an in-request commit. There is
 no session-level setting to survive pool reuse. `bind_tenant` validates the
 existing String(36) tenant key (1–36 ASCII alphanumeric, underscore or hyphen).
-UUIDs and existing synthetic tenant keys fit this grammar.
+UUIDs and existing synthetic tenant keys fit this grammar. A bind that differs
+from the verified request tenant raises before changing session state or SQL
+context; the verified request tenant takes precedence at transaction start.
 
 The membership session binds the claimed tenant before its query. Only a
 successful membership check produces an ActorContext and sets request.state's
@@ -37,7 +39,9 @@ tenant; the request session reads that value lazily. Raw headers never populate
 request state. Failed authentication therefore leaves request sessions empty.
 
 Public careers resolve the global tenant slug and bind before the first
-retention/requisition read, including anonymous application submission. New-tenant
+retention/requisition read, including anonymous application submission.
+`tenant_or_404` is the careers bind site; repository `tenant()` reads never
+change the context. Honeypot submissions return before any tenant lookup. New-tenant
 bootstrap binds only the database-generated tenant ID after inserting the global
 tenant, before its first membership and audit write. This preserves the existing
 bootstrap endpoint without trusting a supplied tenant ID.

@@ -2,6 +2,7 @@
 
 import os
 from hashlib import sha256
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -17,14 +18,65 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.main import create_app
 from app.modules.audit.infrastructure.chain import append_audit, verify_tenant
 from app.modules.audit.infrastructure.models import AuditChainHead
+from app.modules.candidates.infrastructure.public_application import SqlAlchemyApplicationRepository
+from app.modules.candidates.persistence import CandidateConsent
 from app.modules.organization.persistence import Requisition
 from app.shared.models import Base
 from app.shared.settings import Settings
 from app.shared.tenant_context import bind_tenant, install_tenant_context
 from tests.fixtures.rls import seed_tenant
+from tests.integration.test_public_careers import apply
+from tests.integration.test_tenant_rbac import bootstrap_tenant
 from tests.postgres import isolated_schema, migrate_schema
 
 TABLES = sorted(t.name for t in Base.metadata.tables.values() if "tenant_id" in t.c)
+
+
+def test_verified_context_wins_and_repository_lookup_does_not_rebind(graph):
+    _, _, sessions, _ = graph
+    with sessions() as session:
+        session.info["tenant_id"] = "rls-b"
+        session.info["event_request"] = SimpleNamespace(state=SimpleNamespace(tenant_id="rls-a"))
+        assert session.scalar(text("SELECT current_setting('app.tenant_id', true)")) == "rls-a"
+        bind_tenant(session, "rls-a")
+        with pytest.raises(ValueError, match="Cannot rebind a verified request"):
+            bind_tenant(session, "rls-b")
+        tenant = SqlAlchemyApplicationRepository(session).tenant("rls-b")
+        assert tenant.id == "rls-b"
+        assert tenant.retention_days is None  # The other tenant's policy stays hidden.
+        assert session.info["tenant_id"] == "rls-a"
+        assert session.scalar(text("SELECT current_setting('app.tenant_id', true)")) == "rls-a"
+        session.commit()
+        assert session.scalar(text("SELECT current_setting('app.tenant_id', true)")) == "rls-a"
+
+
+def test_postgres_careers_consent_retention_and_application(graph, tmp_path):
+    app = create_app(
+        os.environ["DATABASE_URL"],
+        Settings(app_env="test", rate_limit_enabled=False, attachment_storage_root=str(tmp_path)),
+    )
+    with TestClient(app) as client:
+        admin = uuid4().hex
+        tenant = bootstrap_tenant(client, uuid4().hex, admin)
+        headers = {"X-Tenant-Id": tenant["id"], "X-Actor-Id": admin}
+        response = client.put("/v1/retention-policy", headers=headers, json={"retention_days": 365})
+        assert response.status_code == 200, response.text
+        job = client.post(
+            "/v1/requisitions", headers=headers, json={"title": "Engineer", "department": "Demo"}
+        ).json()
+        response = client.patch(
+            f"/v1/requisitions/{job['id']}/publication", headers=headers, json={"published": True}
+        )
+        assert response.status_code == 200, response.text
+        response = client.get(f"/v1/public/tenants/{tenant['slug']}/consent")
+        assert response.status_code == 200, response.text
+        consent = response.json()["text"]
+        assert "for 365 days" in consent
+        response = apply((app, client, tenant, headers, job, tmp_path))
+        assert response.status_code == 202, response.text
+        with app.state.session_factory() as session:
+            bind_tenant(session, tenant["id"])
+            assert session.scalar(select(CandidateConsent.text)) == consent
 
 
 @pytest.fixture(scope="module")
