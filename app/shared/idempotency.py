@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, DateTime, Index, Integer, String, delete, select
+from sqlalchemy import JSON, DateTime, Index, Integer, LargeBinary, String, delete, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.shared.database import Base
@@ -24,6 +24,8 @@ class IdempotencyRecord(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status_code: Mapped[int | None] = mapped_column(Integer)
     body: Mapped[dict | list | str | int | float | bool | None] = mapped_column(JSON)
+    subject_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    body_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
     headers: Mapped[dict | None] = mapped_column(JSON)
 
 
