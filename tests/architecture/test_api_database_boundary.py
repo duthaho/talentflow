@@ -48,6 +48,7 @@ def test_each_worker_entrypoint_declares_its_registered_engine_purpose():
         "app/workers/webhooks.py": "WEBHOOK",
         "app/workers/onboarding.py": "ONBOARDING",
         "app/workers/retention.py": "RETENTION",
+        "app/workers/pii_backfill.py": "PII_BACKFILL",
         "app/workers/audit_verify.py": "AUDIT_VERIFY",
         "app/workers/webhook_secret_rewrap.py": "WEBHOOK_SECRET_REWRAP",
     }

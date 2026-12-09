@@ -1,5 +1,13 @@
 # Same server, storage, audit and bootstrap as Compose; isolated test network.
 services:
+  postgres:
+    extends:
+      file: ../../docker-compose.yml
+      service: postgres
+  db-bootstrap:
+    extends:
+      file: ../../docker-compose.yml
+      service: db-bootstrap
   openbao:
     extends:
       file: ../../docker-compose.yml
@@ -9,6 +17,7 @@ services:
       file: ../../docker-compose.yml
       service: openbao-init
 volumes:
+  postgres_data:
   openbao_data:
   openbao_audit:
   openbao_init:

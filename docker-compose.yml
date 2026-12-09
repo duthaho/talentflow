@@ -543,13 +543,38 @@ services:
     command: ["python", "-m", "scripts.seed_demo"]
     profiles: ["tools"]
     environment:
+      KEY_SERVICE_BACKEND: openbao
+      OPENBAO_ADDR: http://openbao:8200
+      OPENBAO_ROLE_ID_FILE: /run/openbao/role_id
+      OPENBAO_SECRET_ID_FILE: /run/openbao/secret_id
+      OPENBAO_PROVISION_ROLE_ID_FILE: /run/provision/role_id
+      OPENBAO_PROVISION_SECRET_ID_FILE: /run/provision/secret_id
       MIGRATION_DATABASE_URL: postgresql+psycopg://talentflow_migrator:${POSTGRES_MIGRATOR_PASSWORD:-dev-migrator-password}@postgres:5432/talentflow
       KEYCLOAK_ADMIN_URL: http://keycloak:8080
       KEYCLOAK_WEB_BASE_URL: http://localhost:${WEB_PORT:-3000}
       KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-dev-keycloak-admin-password}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-dev-demo-password}
+    ulimits:
+      core: 0
+    volumes:
+      - type: volume
+        source: openbao_credentials
+        target: /run/openbao
+        read_only: true
+        volume:
+          subpath: tf-backfill
+      - type: volume
+        source: openbao_credentials
+        target: /run/provision
+        read_only: true
+        volume:
+          subpath: tf-key-provision
     depends_on:
+      openbao-init:
+        condition: service_completed_successfully
+      openbao:
+        condition: service_healthy
       db-bootstrap:
         condition: service_completed_successfully
       migrate:

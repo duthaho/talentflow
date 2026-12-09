@@ -266,3 +266,5 @@ device. This release provisions tenant keys; candidate storage changes follow in
 DUTH-213. See [ADR 015](docs/adr/015-pii-envelope-encryption.md) for configuration,
 unseal/restart, existing-tenant provisioning and backup boundaries. Reproduce the
 mandatory `pii-openbao` CI suite with `bash scripts/verify_pii_openbao.sh`.
+
+Candidate PII expand/dual-write rollout and resumable verification: [PII backfill runbook](docs/runbooks/pii-backfill.md).
