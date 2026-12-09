@@ -172,3 +172,51 @@ def test_wrong_tenant_row_is_rejected_before_batch_unwrap(worker, monkeypatch):
         with pytest.raises(PiiIntegrityError):
             CandidatePiiVault(s).open_cases(tenant, [row])
     unwrap.assert_not_called()
+
+
+def test_onboarding_claim_outage_rolls_back_lease_and_recovers(worker, monkeypatch):
+    from uuid import uuid4
+
+    from sqlalchemy import select
+
+    from app.modules.onboarding.infrastructure.models import Step
+    from app.modules.onboarding.infrastructure.repository import SqlAlchemySagaRepository
+
+    app, tenant, case_id, body, sessions, _ = worker
+    now = datetime.now(UTC)
+    repository = SqlAlchemySagaRepository(sessions)
+    with sessions.begin() as s:
+        s.get(CandidateCase, case_id).stage = "hired"
+        s.flush()
+        assert (
+            repository.start(
+                s,
+                {
+                    "id": str(uuid4()),
+                    "tenantid": tenant,
+                    "subject": case_id,
+                    "type": "candidate_case.stage_changed.v1",
+                    "data": {"to_stage": "hired"},
+                    "time": now.isoformat(),
+                },
+                now,
+                True,
+            )
+            == "started"
+        )
+    with monkeypatch.context() as m:
+
+        def unavailable(*args):
+            raise KeyServiceUnavailable() from None
+
+        m.setattr(app.state.key_service, "unwrap_deks", unavailable)
+        with pytest.raises(KeyServiceUnavailable):
+            repository.claim(now)
+    with sessions() as s:
+        step = s.scalar(select(Step).order_by(Step.position))
+        assert step.status == "pending" and step.lease_owner is None and step.attempts == 0
+    recovered = repository.claim(now)
+    assert (
+        recovered.person["email"] == body["email"]
+        and recovered.person["first_name"] == body["first_name"]
+    )
