@@ -132,7 +132,7 @@ export function CandidatePicker({
         type="search"
         role="combobox"
         autoComplete="off"
-        placeholder="Search by name or email"
+        placeholder="Exact email, or whole name words"
         maxLength={MAX_TERM_LENGTH}
         data-clear-on-escape
         aria-expanded={options.length > 0}

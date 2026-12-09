@@ -444,6 +444,7 @@
             "type": "string"
           },
           "email": {
+            "description": "Masked as x***@domain without candidate:pii:read",
             "title": "Email",
             "type": "string"
           },
@@ -509,6 +510,7 @@
       "CandidateCaseResponse": {
         "properties": {
           "email": {
+            "description": "Masked as x***@domain without candidate:pii:read",
             "title": "Email",
             "type": "string"
           },
@@ -595,6 +597,7 @@
       "CandidateListItem": {
         "properties": {
           "email": {
+            "description": "Masked as x***@domain without candidate:pii:read",
             "title": "Email",
             "type": "string"
           },
@@ -3580,7 +3583,7 @@
             }
           },
           {
-            "description": "Case-insensitive substring of name or email; trimmed, literal wildcards, no control characters.",
+            "description": "Exact email, or whole name words; trimmed, 2\u2013100 characters, no controls. Email queries require candidate:pii:read.",
             "in": "query",
             "name": "q",
             "required": false,
@@ -3595,7 +3598,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Case-insensitive substring of name or email; trimmed, literal wildcards, no control characters.",
+              "description": "Exact email, or whole name words; trimmed, 2\u2013100 characters, no controls. Email queries require candidate:pii:read.",
               "title": "Q"
             }
           },

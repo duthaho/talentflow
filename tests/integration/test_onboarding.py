@@ -12,6 +12,7 @@ import app.shared.models  # noqa: F401
 from app.modules.audit.infrastructure.chain import append_audit
 from app.modules.audit.persistence import AuditEvent
 from app.modules.candidates.persistence import CandidateCase
+from app.modules.candidates.pii import CandidatePiiVault
 from app.modules.onboarding.application.run_due import DueStepRunner
 from app.modules.onboarding.infrastructure.models import Saga, Step, Task
 from app.modules.onboarding.infrastructure.repository import (
@@ -21,6 +22,7 @@ from app.modules.onboarding.infrastructure.repository import (
     steps_for,
 )
 from app.modules.organization.persistence import Membership, Requisition, Tenant, User
+from app.shared.crypto.memory import InMemoryKeyService
 from tests.postgres import isolated_schema, migrate_schema
 
 
@@ -31,8 +33,12 @@ def process():
         pytest.skip("set ONBOARDING_TEST_DATABASE_URL for disposable PostgreSQL")
     with isolated_schema(url) as (setup, engine):
         migrate_schema(setup)
-        sessions = sessionmaker(engine, expire_on_commit=False, autoflush=False)
+        keys = InMemoryKeyService()
+        sessions = sessionmaker(
+            engine, expire_on_commit=False, autoflush=False, info={"key_service": keys}
+        )
         tenant, case, req = [str(uuid4()) for _ in range(3)]
+        keys.provision_tenant_keys(tenant)
         with sessions.begin() as s:
             s.add(Tenant(id=tenant, name="Test", slug=tenant))
             s.add(User(id="hire", email="hire@example.test"))
@@ -44,7 +50,7 @@ def process():
                 )
             )
             s.flush()
-            s.add(
+            CandidatePiiVault(s).add(
                 CandidateCase(
                     id=case,
                     tenant_id=tenant,
