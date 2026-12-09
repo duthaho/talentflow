@@ -10,6 +10,11 @@ from app.modules.candidates.application.ports import (
     CandidatePage,
 )
 from app.modules.candidates.domain.candidate_case import CandidateCase
+from app.modules.candidates.infrastructure.pii_vault import (
+    CandidatePiiVault,
+    commit_candidate,
+    mark_subject,
+)
 from app.modules.candidates.persistence import CandidateCase as CandidateCaseRecord
 from app.modules.candidates.persistence import CandidateConsent
 from app.modules.organization.persistence import Requisition
@@ -78,7 +83,7 @@ class SqlAlchemyCandidateRepository:
         email: str,
         created_by: str,
     ) -> None:
-        self._session.add(
+        CandidatePiiVault(self._session).add(
             CandidateCaseRecord(
                 id=candidate.id,
                 tenant_id=candidate.tenant_id,
@@ -92,6 +97,7 @@ class SqlAlchemyCandidateRepository:
             )
         )
 
+        mark_subject(self._session, candidate.tenant_id, candidate.id)
         record_event(
             self._session,
             topic="candidate_case.created.v1",
@@ -126,6 +132,7 @@ class SqlAlchemyCandidateRepository:
             )
         )
         if result.rowcount == 1:
+            mark_subject(self._session, candidate.tenant_id, candidate.id)
             record_event(
                 self._session,
                 topic="candidate_case.stage_changed.v1",
@@ -278,4 +285,4 @@ class SqlAlchemyUnitOfWork:
         self._session = session
 
     def commit(self) -> None:
-        self._session.commit()
+        commit_candidate(self._session)
