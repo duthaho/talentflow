@@ -125,6 +125,29 @@ def seed_keycloak() -> None:
 
 
 def seed_database() -> None:
+    from app.shared.crypto.factory import build_key_service
+    from app.shared.settings import Settings
+
+    settings = Settings()
+    service = build_key_service(settings)
+    provision = (
+        service
+        if settings.key_service_backend == "memory"
+        else build_key_service(settings, provision=True)
+    )
+    try:
+        # Explicit seed provisioning covers the fixed demo tenant on repeated runs.
+        provision.provision_tenant_keys(TENANT_ID)
+        _seed_database(service)
+    finally:
+        service.close()
+        if provision is not service:
+            provision.close()
+
+
+def _seed_database(service) -> None:
+    from app.modules.candidates.infrastructure.pii_backfill import backfill_batch
+
     engine = create_engine(os.environ["MIGRATION_DATABASE_URL"])
     with Session(engine) as session:
         tenant = session.get(Tenant, TENANT_ID)
@@ -157,6 +180,11 @@ def seed_database() -> None:
                 session.add(job)
             job.published = True
             job.published_at = job.published_at or datetime.now(UTC)
+        # No demo candidates are invented here. Any existing demo rows from the
+        # plaintext deployment go through the same vault as the backfill job.
+        session.flush()
+        while backfill_batch(session, service, tenant_id=TENANT_ID):
+            pass
         session.commit()
     engine.dispose()
 

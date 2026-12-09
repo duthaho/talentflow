@@ -1,15 +1,16 @@
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import exists, select
+from sqlalchemy import delete, exists, select, update
 from sqlalchemy.orm import Session
 
 from app.modules.attachments.application.ports import AttachmentStorage
 from app.modules.attachments.persistence import Attachment
 from app.modules.audit.persistence import append_audit
-from app.modules.candidates.persistence import CandidateCase, CandidateConsent
+from app.modules.candidates.persistence import CandidateCase, CandidateConsent, CandidateDataKey
 from app.modules.retention.application.retention import LegalHoldView, RetentionPolicy
 from app.modules.retention.persistence import CandidateLegalHold
 from app.modules.retention.persistence import RetentionPolicy as RetentionPolicyRecord
+from app.shared.idempotency import IdempotencyRecord
 
 
 class SqlAlchemyRetentionRepository:
@@ -103,13 +104,17 @@ class SqlAlchemyRetentionRepository:
             CandidateLegalHold.tenant_id == tenant_id,
         )
         records = self._session.scalars(
-            select(CandidateCase).where(
+            select(CandidateCase)
+            .where(
                 CandidateCase.tenant_id == tenant_id,
                 CandidateCase.stage.in_(("rejected", "withdrawn")),
                 CandidateCase.anonymized_at.is_(None),
                 CandidateCase.terminal_at <= now - timedelta(days=policy.retention_days),
                 ~hold_exists,
             )
+            .order_by(CandidateCase.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         ).all()
         for record in records:
             attachments = self._session.scalars(
@@ -124,6 +129,24 @@ class SqlAlchemyRetentionRepository:
             consent = self._session.get(CandidateConsent, record.id)
             if consent is not None:
                 consent.text = None
+                consent.text_enc = None
+            self._session.execute(
+                delete(CandidateDataKey).where(
+                    CandidateDataKey.candidate_case_id == record.id,
+                    CandidateDataKey.tenant_id == tenant_id,
+                )
+            )
+            self._session.execute(
+                update(IdempotencyRecord)
+                .where(
+                    IdempotencyRecord.tenant_id == tenant_id,
+                    IdempotencyRecord.subject_id == record.id,
+                )
+                .values(body_enc=None)
+            )
+            record.first_name_enc = record.last_name_enc = record.email_enc = None
+            record.email_bidx = None
+            record.name_tokens_bidx = []
             record.first_name = "Redacted"
             record.last_name = "Candidate"
             record.email = f"purged+{record.id}@redacted.invalid"

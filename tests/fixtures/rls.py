@@ -72,6 +72,9 @@ def seed_tenant(session, tenant):
             storage_key=uuid4().hex,
             created_by=user,
         ),
+        "candidate_data_keys": dict(
+            candidate_case_id=case, wrapped_dek="vault:v1:c3ludGhldGlj", kek_version=1
+        ),
         "candidate_consents": dict(
             candidate_case_id=case, version="v1", text="Synthetic", accepted_at=now
         ),

@@ -503,7 +503,7 @@ def test_offer_inbox_index_roundtrip_preserves_rls_and_rows(graph, monkeypatch):
     monkeypatch.setenv("MIGRATION_DATABASE_URL", setup.url.render_as_string(hide_password=False))
     config = Config()
     config.set_main_option("script_location", "migrations")
-    command.downgrade(config, "-1")
+    command.downgrade(config, "d211a001")
     assert index() is None
     with setup.connect() as connection:
         assert connection.execute(

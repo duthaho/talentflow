@@ -11,6 +11,7 @@ from app.modules.candidates.application.submit_application import (
     DuplicateApplication,
     PublicTenant,
 )
+from app.modules.candidates.infrastructure.pii_vault import CandidatePiiVault
 from app.modules.candidates.infrastructure.sqlalchemy_repository import SqlAlchemyAuditRecorder
 from app.modules.candidates.persistence import CandidateCase as Record
 from app.modules.candidates.persistence import CandidateConsent
@@ -52,28 +53,26 @@ class SqlAlchemyApplicationRepository:
         )
 
     def add(self, candidate, fields):
-        self.session.add(
-            Record(
-                id=candidate.id,
-                tenant_id=candidate.tenant_id,
-                requisition_id=candidate.requisition_id,
-                first_name=fields["first_name"],
-                last_name=fields["last_name"],
-                email=fields["email"],
-                stage="applied",
-                source="careers",
-                created_by=SYSTEM_ACTOR,
-            )
+        record = Record(
+            id=candidate.id,
+            tenant_id=candidate.tenant_id,
+            requisition_id=candidate.requisition_id,
+            first_name=fields["first_name"],
+            last_name=fields["last_name"],
+            email=fields["email"],
+            stage="applied",
+            source="careers",
+            created_by=SYSTEM_ACTOR,
         )
         try:
-            self.session.flush()
+            CandidatePiiVault(self.session).add(record)
         except IntegrityError as error:
             # Only the known unique constraint is an anti-enumeration race.
             constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
-            if (
-                constraint == "uq_candidate_case_tenant_email"
-                or "candidate_cases.tenant_id, candidate_cases.email" in str(error.orig)
-            ):
+            if constraint in {
+                "uq_candidate_case_tenant_email",
+                "uq_candidate_case_tenant_email_bidx",
+            } or "candidate_cases.tenant_id, candidate_cases.email" in str(error.orig):
                 raise DuplicateApplication() from error
             raise
 
@@ -94,15 +93,15 @@ class SqlAlchemyApplicationRepository:
         )
 
     def add_consent(self, candidate, text, accepted_at):
-        self.session.add(
-            CandidateConsent(
-                candidate_case_id=candidate.id,
-                tenant_id=candidate.tenant_id,
-                version=VERSION,
-                text=text,
-                accepted_at=accepted_at,
-            )
+        consent = CandidateConsent(
+            candidate_case_id=candidate.id,
+            tenant_id=candidate.tenant_id,
+            version=VERSION,
+            text=text,
+            accepted_at=accepted_at,
         )
+        CandidatePiiVault(self.session).consent(consent)
+        self.session.add(consent)
         SqlAlchemyAuditRecorder(self.session).candidate_created(
             candidate=candidate,
             actor_id=SYSTEM_ACTOR,

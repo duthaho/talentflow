@@ -17,7 +17,9 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from app.modules.candidates.pii import CandidatePiiVault
 from app.modules.identity.security import ActorContext, resolve_actor
+from app.shared.crypto.ports import PiiIntegrityError
 from app.shared.database import SessionDep
 from app.shared.idempotency import IdempotencyRecord
 
@@ -129,6 +131,26 @@ async def guard(
 
 
 def _complete(session: Session, record_id: str, response: Response) -> None:
+    body = json.loads(response.body) if response.body else None
+    request = session.info.get("event_request")
+    subject = getattr(request.state, "pii_subject", None) if request is not None else None
+
+    def contains_pii(value):
+        if isinstance(value, dict):
+            return {"email", "first_name"} <= value.keys() or any(
+                contains_pii(v) for v in value.values()
+            )
+        return isinstance(value, list) and any(contains_pii(v) for v in value)
+
+    if contains_pii(body) and subject is None:
+        raise PiiIntegrityError() from None
+    body_enc = (
+        CandidatePiiVault(session).seal_body(
+            tenant_id=subject[0], candidate_id=subject[1], record_id=record_id, body=body
+        )
+        if subject
+        else None
+    )
     session.execute(
         update(IdempotencyRecord)
         .where(
@@ -138,7 +160,9 @@ def _complete(session: Session, record_id: str, response: Response) -> None:
         .values(
             state="completed",
             status_code=response.status_code,
-            body=json.loads(response.body) if response.body else None,
+            body=body,
+            subject_id=subject[1] if subject else None,
+            body_enc=body_enc,
             headers={
                 name: value
                 for name, value in response.headers.items()
