@@ -44,3 +44,37 @@ def provision_new_tenant(settings, runtime_service, tenant_id):
             raise KeyServiceUnavailable() from None
         finally:
             service.close()
+
+
+def build_operator_key_service(settings, policy):
+    """Exchange on-demand operator AppRole credentials for one <=15 minute token.
+
+    Never renew or re-login during the command, and reject service/root policies.
+    The bootstrap deliberately gives operators no token lookup/renew privileges.
+    """
+    __tracebackhide__ = True
+    if settings.key_service_backend != "openbao" or policy not in {
+        "tf-key-rotate",
+        "tf-tenant-purge",
+    }:
+        raise KeyServiceUnavailable() from None
+    service = build_key_service(settings)
+    try:
+        result = service._send(
+            "POST",
+            "auth/approle/login",
+            payload={"role_id": service._role_id, "secret_id": service._secret_id},
+        )
+        auth = result["auth"]
+        if not 0 < int(auth["lease_duration"]) <= 900 or set(auth["policies"]) != {policy}:
+            raise KeyServiceUnavailable() from None
+        service._set_token(result)
+        service._operator_token = True
+        service._role_id = service._secret_id = ""
+        return service
+    except (KeyError, TypeError, ValueError):
+        service.close()
+        raise KeyServiceUnavailable() from None
+    except Exception:
+        service.close()
+        raise

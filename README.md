@@ -268,3 +268,5 @@ unseal/restart, existing-tenant provisioning and backup boundaries. Reproduce th
 mandatory `pii-openbao` CI suite with `bash scripts/verify_pii_openbao.sh`.
 
 Candidate PII expand/dual-write rollout and resumable verification: [PII backfill runbook](docs/runbooks/pii-backfill.md).
+
+PII KEK rotation, candidate/tenant crypto-shredding and backup limits: [key operations runbook](docs/runbooks/pii-key-operations.md).

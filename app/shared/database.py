@@ -28,6 +28,7 @@ class DatabaseWorker(StrEnum):
     ONBOARDING = "onboarding-worker"
     RETENTION = "retention-worker"
     PII_BACKFILL = "pii-backfill"
+    PII_REWRAP = "pii-rewrap"
     AUDIT_VERIFY = "audit-verify"
     WEBHOOK_SECRET_REWRAP = "webhook-secret-rewrap"
 
