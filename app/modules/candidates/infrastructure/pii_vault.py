@@ -127,14 +127,24 @@ class CandidatePiiVault:
             record.id,
         )
 
-    def open_body(self, record):
-        case = self.lock_case(record.tenant_id, record.subject_id)
-        if case is None or case.anonymized_at is not None:
-            raise KeyDestroyed() from None
+    def open_body(self, record, *, case):
+        # The replay caller locks and checks the subject before decrypting.
+        self._guard(record.tenant_id)
+        if (
+            case.id != record.subject_id
+            or case.tenant_id != record.tenant_id
+            or case.anonymized_at is not None
+        ):
+            raise PiiIntegrityError() from None
+        try:
+            key = self._key(case)
+        except KeyDestroyed:
+            logger.error("pii.live_key_missing")
+            raise PiiIntegrityError() from None
         return json.loads(
             self._open(
                 record.body_enc,
-                self._key(case),
+                key,
                 "idempotency_records",
                 "body_enc",
                 record.tenant_id,

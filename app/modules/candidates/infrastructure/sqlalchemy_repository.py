@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import LargeBinary, bindparam, func, select, update
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -188,9 +189,6 @@ class SqlAlchemyCandidateRepository:
             else:
                 indexes = vault.name_indexes(tenant_id, query.tokens)
                 if self._session.get_bind().dialect.name == "postgresql":
-                    from sqlalchemy import LargeBinary, bindparam
-                    from sqlalchemy.dialects.postgresql import ARRAY
-
                     filters.append(
                         CandidateCaseRecord.name_tokens_bidx.op("@>")(
                             bindparam("name_indexes", indexes, type_=ARRAY(LargeBinary))

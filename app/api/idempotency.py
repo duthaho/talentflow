@@ -20,7 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from app.api.candidate_presenter import present_candidate
 from app.modules.candidates.pii import CandidatePiiVault
 from app.modules.identity.security import ActorContext, resolve_actor
-from app.shared.crypto.ports import KeyDestroyed, PiiIntegrityError
+from app.shared.crypto.ports import PiiIntegrityError
 from app.shared.database import SessionDep
 from app.shared.idempotency import IdempotencyRecord
 
@@ -124,10 +124,11 @@ def _reserve(request: Request, session: Session, actor: ActorContext, key: str, 
         if record.subject_id is None and _contains_candidate_pii(body):
             raise PiiIntegrityError() from None
         if record.subject_id is not None:
-            try:
-                body = CandidatePiiVault(session).open_body(record)
-            except KeyDestroyed:
+            vault = CandidatePiiVault(session)
+            case = vault.lock_case(record.tenant_id, record.subject_id)
+            if case is None or case.anonymized_at is not None:
                 raise _purged() from None
+            body = vault.open_body(record, case=case)
             body = present_candidate(body, actor)
         raise Replay(record, body)
     raise _busy()

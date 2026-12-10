@@ -495,3 +495,42 @@ def test_unbackfilled_legacy_replay_never_falls_back_to_plaintext(created):
         )
         assert result.status_code == 500
         assert body["email"] not in result.text
+
+
+def test_live_replay_missing_tenant_key_is_integrity_failure(created, monkeypatch, caplog):
+    app, _, _, headers, body, _ = created
+
+    def missing(*args):
+        raise KeyDestroyed() from None
+
+    monkeypatch.setattr(app.state.key_service, "unwrap_deks", missing)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.post(
+            "/v1/candidate-cases", headers=headers | {"Idempotency-Key": "create"}, json=body
+        )
+    assert response.status_code == 500, response.text
+    assert response.json()["type"].endswith("#internal-error")
+    assert body["email"] not in response.text
+    assert "pii.live_key_missing" in caplog.text
+
+
+@pytest.mark.parametrize("subject", ["missing", "anonymized"])
+def test_replay_unavailable_subject_is_purged_without_key_call(created, monkeypatch, subject):
+    app, _, _, headers, body, case_id = created
+    with app.state.session_factory.begin() as session:
+        row = session.get(CandidateCase, case_id)
+        if subject == "missing":
+            session.delete(row)
+        else:
+            row.anonymized_at = datetime.now(UTC)
+        # Keep the record completed to exercise replay racing a purge, rather
+        # than the earlier tombstone check.
+    unwrap = Mock(side_effect=AssertionError("purged replay must not unwrap"))
+    monkeypatch.setattr(app.state.key_service, "unwrap_deks", unwrap)
+    with TestClient(app) as client:
+        result = client.post(
+            "/v1/candidate-cases", headers=headers | {"Idempotency-Key": "create"}, json=body
+        )
+    assert result.status_code == 404
+    assert result.json()["type"].endswith("#idempotency-result-purged")
+    unwrap.assert_not_called()
