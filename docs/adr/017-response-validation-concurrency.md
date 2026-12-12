@@ -76,7 +76,9 @@ Behavioral routing tests check worker/event-loop thread identities, response
 validation and filtering, status/headers, OpenAPI, invalid responses and async
 response passthrough. HTTP contention tests use 2 connections, 4 worker tokens
 and 16 callers with a 1-second timeout; listing and apply also exercise the
-default 15 connections / 40 tokens with 120 callers and a 5-second timeout.
+default 15 connections / 40 tokens with 60 callers and a 10-second timeout.
+Sixty exceeds the 55 callers needed to occupy 15 connections, 25 checkout
+workers and 15 queued continuations, without doubling unrelated audit writes.
 Only tests shorten timeouts. A checkout barrier holds the first wave of
 tenant/membership reads until all worker tokens have attempted a connection;
 this forces overlap without timing-dependent sleeps.

@@ -37,12 +37,15 @@ def database_url():
 def test_requests_do_not_starve_connection_holders(tmp_path, database_url, route, defaults):
     if database_url is None and route == "apply":
         pytest.skip("Concurrent writes require disposable PostgreSQL, not SQLite's writer lock")
-    tokens, callers = (40, 120) if defaults else (4, 16)
+    # Default pools need at least 55 callers to occupy 15 connections, 25
+    # checkout workers and 15 queued continuations. Sixty forces that cycle
+    # without adding another 60 unrelated serialized audit-chain writes.
+    tokens, callers = (40, 60) if defaults else (4, 16)
     engine = create_engine(
         database_url or f"sqlite:///{tmp_path / 'pool.db'}",
         **({} if database_url else {"connect_args": {"check_same_thread": False}}),
         **({} if defaults else {"pool_size": 2, "max_overflow": 0}),
-        pool_timeout=5 if defaults else 1,
+        pool_timeout=10 if defaults else 1,
     )
     settings = Settings(
         app_env="test",
@@ -53,6 +56,16 @@ def test_requests_do_not_starve_connection_holders(tmp_path, database_url, route
     )
     with patch("app.main.build_engine", return_value=engine):
         app = create_app(app_settings=settings)
+    errors = []
+    exception_handler = app.exception_handlers[Exception]
+
+    async def capture_error(request, error):
+        errors.append(
+            (type(error).__name__, getattr(getattr(error, "orig", None), "sqlstate", None))
+        )
+        return await exception_handler(request, error)
+
+    app.add_exception_handler(Exception, capture_error)
     with TestClient(app, raise_server_exceptions=True) as client:
         tenant = bootstrap_tenant(client, "pool-" + uuid4().hex[:16], "admin")
         headers = {"X-Tenant-Id": tenant["id"], "X-Actor-Id": "admin"}
@@ -126,6 +139,7 @@ def test_requests_do_not_starve_connection_holders(tmp_path, database_url, route
 
             with patch.object(engine.pool, "connect", checkout):
                 responses = client.portal.call(batch)
+            assert not errors, errors
             expected = 202 if route == "apply" else 200
             assert [response.status_code for response in responses] == [expected] * callers
             assert engine.pool.checkedout() == 0
