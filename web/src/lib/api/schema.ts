@@ -894,7 +894,10 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
-            /** Email */
+            /**
+             * Email
+             * @description Masked as x***@domain without candidate:pii:read
+             */
             email: string;
             /** First Name */
             first_name: string;
@@ -919,7 +922,10 @@ export interface components {
         };
         /** CandidateCaseResponse */
         CandidateCaseResponse: {
-            /** Email */
+            /**
+             * Email
+             * @description Masked as x***@domain without candidate:pii:read
+             */
             email: string;
             /** First Name */
             first_name: string;
@@ -950,7 +956,10 @@ export interface components {
         };
         /** CandidateListItem */
         CandidateListItem: {
-            /** Email */
+            /**
+             * Email
+             * @description Masked as x***@domain without candidate:pii:read
+             */
             email: string;
             /** First Name */
             first_name: string;
@@ -2115,7 +2124,7 @@ export interface operations {
                 requisition_id?: string | null;
                 cursor?: string | null;
                 limit?: number;
-                /** @description Case-insensitive substring of name or email; trimmed, literal wildcards, no control characters. */
+                /** @description Exact email, or whole name words; trimmed, 2–100 characters, no controls. Email queries require candidate:pii:read. */
                 q?: string | null;
             };
             header?: {

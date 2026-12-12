@@ -94,7 +94,7 @@ class CandidateCaseResponse(BaseModel):
     requisition_id: str
     first_name: str
     last_name: str
-    email: str
+    email: str = Field(description="Masked as x***@domain without candidate:pii:read")
     stage: str
     version: int
 
@@ -116,7 +116,7 @@ class CandidateListItem(BaseModel):
     requisition_id: str
     first_name: str
     last_name: str
-    email: str
+    email: str = Field(description="Masked as x***@domain without candidate:pii:read")
     stage: str
     version: int
 

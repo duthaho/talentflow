@@ -4,12 +4,12 @@ from tempfile import TemporaryDirectory
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from app.api import attachment_router, retention_router
 from app.main import create_app
 from app.modules.attachments.infrastructure.s3_storage import S3AttachmentStorage
-from app.shared.models import CandidateCase
+from app.shared.models import AuditEvent, CandidateCase
 from app.shared.settings import Settings
 from tests.integration.test_tenant_rbac import bootstrap_tenant
 
@@ -70,6 +70,12 @@ def test_retention_purge_anonymizes_only_due_terminal_candidates_without_legal_h
         purged = client.post("/v1/retention/purge", headers=acme_headers)
         listed = client.get("/v1/candidate-cases", headers=acme_headers)
         audit = client.get("/v1/audit-events", headers=acme_headers)
+        with app.state.session_factory() as session:
+            event = session.scalar(
+                select(AuditEvent).where(AuditEvent.action == "pii.candidate.crypto_shredded")
+            )
+            assert event.actor_id == "admin-1" and event.aggregate_id == due["id"]
+            assert event.metadata_json == {}
 
     assert policy.status_code == 200
     assert legal_hold.status_code == 204
@@ -82,6 +88,10 @@ def test_retention_purge_anonymizes_only_due_terminal_candidates_without_legal_h
     assert due_item["email"] != "due@example.com"
     assert held_item["email"] == "held@example.com"
     assert "candidate_case.retention_purged" in [event["action"] for event in audit.json()]
+    shredded = next(
+        event for event in audit.json() if event["action"] == "pii.candidate.crypto_shredded"
+    )
+    assert shredded["aggregate_id"] == due["id"]
 
 
 def test_retention_purge_deletes_private_attachment_metadata_and_content() -> None:

@@ -3,6 +3,7 @@ from typing import Protocol
 from sqlalchemy.orm import sessionmaker
 
 from app.modules.candidates.persistence import CandidateCase
+from app.modules.candidates.pii import CandidatePiiVault
 from app.modules.notifications.persistence import NotificationDelivery
 from app.modules.onboarding.recipients import recipients_for
 from app.modules.organization.persistence import User
@@ -31,13 +32,16 @@ class EmailDeliverySender:
         if delivery.kind == "onboarding_ready":
             with self.sessions() as session:
                 candidate = session.get(CandidateCase, delivery.payload_json["candidate_case_id"])
-                name = (
-                    f"{candidate.first_name} {candidate.last_name}"
-                    if candidate is not None
+                name = "a new hire"
+                if (
+                    candidate is not None
                     and candidate.tenant_id == delivery.tenant_id
                     and candidate.anonymized_at is None
-                    else "a new hire"
-                )
+                ):
+                    pii = CandidatePiiVault(session).open_cases(
+                        delivery.tenant_id, [candidate], fields=("first_name", "last_name")
+                    )[candidate.id]
+                    name = f"{pii['first_name']} {pii['last_name']}"
             self.adapter.send(
                 recipient=recipient.email,
                 subject="TalentFlow onboarding ready",

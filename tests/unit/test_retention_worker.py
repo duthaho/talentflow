@@ -94,5 +94,5 @@ def test_retention_cycle_persists_purge_after_lock_transaction(monkeypatch) -> N
             candidate = session.get(CandidateCase, "candidate")
             assert candidate is not None
             assert candidate.anonymized_at is not None
-            assert candidate.email == "purged+candidate@redacted.invalid"
+            assert candidate.email is None
         sessions.kw["bind"].dispose()

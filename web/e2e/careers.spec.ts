@@ -54,10 +54,12 @@ test("publish, apply anonymously with a scanned CV, and inspect immutable consen
     ).toBeVisible();
     expect(await anonymous.cookies()).toEqual([]);
     const cases = await recruiter.request.get(
-      `/api/tf/v1/candidate-cases?q=${encodeURIComponent(`careers-${suffix}`)}`,
+      `/api/tf/v1/candidate-cases?q=${encodeURIComponent(`careers-${suffix}@example.test`)}`,
     );
     expect(cases.status()).toBe(200);
-    const candidate = (await cases.json()).items[0];
+    const matched = await cases.json();
+    expect(matched.items).toHaveLength(1);
+    const candidate = matched.items[0];
     await recruiter.goto(`/candidates/${candidate.id}`);
     await expect(recruiter.getByText("Source: careers page")).toBeVisible();
     const panel = recruiter.getByRole("region", {

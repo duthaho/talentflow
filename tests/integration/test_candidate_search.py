@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from app.modules.candidates.pii import CandidatePiiVault
 from app.shared.models import CandidateCase, Membership, User
 from app.shared.settings import Settings
 from app.shared.tenant_context import bind_tenant
@@ -40,6 +41,7 @@ def search_context(request):
             for title in ("Engineer", "Designer")
         ]
         with app.state.session_factory() as session:
+            session.info["key_service"] = app.state.key_service
             bind_tenant(session, tenant["id"])
             rows = [
                 ("Ada", "Lovelace", "ada@example.test", "screening", requisitions[0]),
@@ -60,7 +62,7 @@ def search_context(request):
                 )
             # All named matches sort beyond the old 100-row picker cap.
             for index in range(105):
-                session.add(
+                CandidatePiiVault(session).add(
                     CandidateCase(
                         id=f"{suffix}-0-{index:03}",
                         tenant_id=tenant["id"],
@@ -73,7 +75,7 @@ def search_context(request):
                     )
                 )
             for index, (first, last, email, stage, requisition) in enumerate(rows):
-                session.add(
+                CandidatePiiVault(session).add(
                     CandidateCase(
                         id=f"{suffix}-1-{index:03}",
                         tenant_id=tenant["id"],
@@ -87,7 +89,7 @@ def search_context(request):
                 )
             session.flush()
             bind_tenant(session, foreign["id"])
-            session.add(
+            CandidatePiiVault(session).add(
                 CandidateCase(
                     id=f"{suffix}-foreign",
                     tenant_id=foreign["id"],
@@ -117,13 +119,13 @@ def search_context(request):
     [
         ("loveLACE", {"ada@example.test"}),
         ("gRaCe", {"grace@example.test"}),
-        ("aDa LoVe", {"ada@example.test"}),
-        ("GRACE@EXAMPLE", {"grace@example.test"}),
+        ("aDa LoVe", set()),
+        ("GRACE@EXAMPLE", set()),
         ("  loveLACE  ", {"ada@example.test"}),
         ("not-found", set()),
         ("a%", {"literal0@example.test"}),
         ("a_", {"literal1@example.test"}),
-        ("a\\", {"literal2@example.test", "literal4@example.test", "literal6@example.test"}),
+        ("a\\", {"literal2@example.test"}),
         ("a/", {"literal3@example.test"}),
         ("a\\%", {"literal4@example.test"}),
     ],
@@ -165,7 +167,9 @@ def test_candidate_search_filters_pagination_and_tenant_count(search_context):
     assert plain["total"] == 115
 
 
-@pytest.mark.parametrize("q", ["z", "z" * 101, "   ", "", "ab\x00", "ab\x7f", "ab\x85", "\tab"])
+@pytest.mark.parametrize(
+    "q", ["z", "z" * 101, "   ", "", "ab\x00", "ab\x7f", "ab\x85", "\tab", "--"]
+)
 def test_invalid_search_is_private_problem_json(search_context, q):
     client, headers, _, _, _ = search_context
     response = client.get("/v1/candidate-cases", headers=headers, params={"q": q})

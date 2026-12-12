@@ -1,15 +1,19 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import LargeBinary, bindparam, func, select, update
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.modules.audit.persistence import append_audit
+from app.modules.candidates.application.create_candidate import CandidateEmailAlreadyExistsError
 from app.modules.candidates.application.ports import (
     CandidateDetail,
     CandidateListItem,
     CandidatePage,
 )
 from app.modules.candidates.domain.candidate_case import CandidateCase
+from app.modules.candidates.domain.pii_terms import EmailQuery, parse_candidate_query
 from app.modules.candidates.infrastructure.pii_vault import (
     CandidatePiiVault,
     commit_candidate,
@@ -34,6 +38,8 @@ class SqlAlchemyCandidateRepository:
         )
         if record is None:
             return None
+        vault = CandidatePiiVault(self._session)
+        pii = vault.open_cases(tenant_id, [record])[record.id]
         consent = self._session.get(CandidateConsent, record.id)
         created_at = record.created_at
         return CandidateDetail(
@@ -41,16 +47,14 @@ class SqlAlchemyCandidateRepository:
             source=record.source,
             consent={
                 "version": consent.version,
-                "text": consent.text,
+                "text": vault.open_consent(record, consent),
                 "accepted_at": consent.accepted_at,
             }
             if consent
             else None,
             id=record.id,
             requisition_id=record.requisition_id,
-            first_name=record.first_name,
-            last_name=record.last_name,
-            email=record.email,
+            **pii,
             stage=record.stage,
             version=record.version,
             created_at=created_at.replace(tzinfo=UTC) if created_at.tzinfo is None else created_at,
@@ -68,7 +72,9 @@ class SqlAlchemyCandidateRepository:
         return (
             self._session.scalar(
                 select(CandidateCaseRecord.id).where(
-                    CandidateCaseRecord.tenant_id == tenant_id, CandidateCaseRecord.email == email
+                    CandidateCaseRecord.tenant_id == tenant_id,
+                    CandidateCaseRecord.email_bidx
+                    == CandidatePiiVault(self._session).email_index(tenant_id, email),
                 )
             )
             is not None
@@ -83,19 +89,30 @@ class SqlAlchemyCandidateRepository:
         email: str,
         created_by: str,
     ) -> None:
-        CandidatePiiVault(self._session).add(
-            CandidateCaseRecord(
-                id=candidate.id,
-                tenant_id=candidate.tenant_id,
-                requisition_id=candidate.requisition_id,
-                first_name=first_name,
-                last_name=last_name,
-                email=email,
-                stage=candidate.stage.value,
-                version=candidate.version,
-                created_by=created_by,
+        try:
+            CandidatePiiVault(self._session).add(
+                CandidateCaseRecord(
+                    id=candidate.id,
+                    tenant_id=candidate.tenant_id,
+                    requisition_id=candidate.requisition_id,
+                    first_name=first_name,
+                    last_name=last_name,
+                    email=email,
+                    stage=candidate.stage.value,
+                    version=candidate.version,
+                    created_by=created_by,
+                )
             )
-        )
+        except IntegrityError as error:
+            constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+            if (
+                constraint == "uq_candidate_case_tenant_email_bidx"
+                or "candidate_cases.tenant_id, candidate_cases.email_bidx" in str(error.orig)
+            ):
+                raise CandidateEmailAlreadyExistsError(
+                    "Candidate email already exists in this tenant"
+                ) from None
+            raise
 
         mark_subject(self._session, candidate.tenant_id, candidate.id)
         record_event(
@@ -163,20 +180,28 @@ class SqlAlchemyCandidateRepository:
         if requisition_id:
             filters.append(CandidateCaseRecord.requisition_id == requisition_id)
         if q is not None:
-            searchable = (
-                CandidateCaseRecord.first_name,
-                CandidateCaseRecord.last_name,
-                CandidateCaseRecord.first_name + " " + CandidateCaseRecord.last_name,
-                CandidateCaseRecord.email,
-            )
-            filters.append(
-                or_(
-                    *(
-                        func.lower(column).contains(q.lower(), autoescape=True)
-                        for column in searchable
-                    )
+            vault = CandidatePiiVault(self._session)
+            query = parse_candidate_query(q)
+            if isinstance(query, EmailQuery):
+                filters.append(
+                    CandidateCaseRecord.email_bidx == vault.email_index(tenant_id, query.email)
                 )
-            )
+            else:
+                indexes = vault.name_indexes(tenant_id, query.tokens)
+                if self._session.get_bind().dialect.name == "postgresql":
+                    filters.append(
+                        CandidateCaseRecord.name_tokens_bidx.op("@>")(
+                            bindparam("name_indexes", indexes, type_=ARRAY(LargeBinary))
+                        )
+                    )
+                else:
+                    for index in indexes:
+                        values = func.json_each(CandidateCaseRecord.name_tokens_bidx).table_valued(
+                            "value"
+                        )
+                        filters.append(
+                            select(values.c.value).where(values.c.value == index.hex()).exists()
+                        )
         cursor_filters = [*filters, CandidateCaseRecord.id > cursor] if cursor else filters
         records = self._session.scalars(
             select(CandidateCaseRecord)
@@ -191,14 +216,13 @@ class SqlAlchemyCandidateRepository:
             )
             or 0
         )
+        opened = CandidatePiiVault(self._session).open_cases(tenant_id, page)
         return CandidatePage(
             items=[
                 CandidateListItem(
                     id=record.id,
                     requisition_id=record.requisition_id,
-                    first_name=record.first_name,
-                    last_name=record.last_name,
-                    email=record.email,
+                    **opened[record.id],
                     stage=record.stage,
                     version=record.version,
                 )

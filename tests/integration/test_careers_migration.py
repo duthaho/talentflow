@@ -42,7 +42,7 @@ def test_expand_source_default_consent_nullable_and_downgrade_keeps_system_user(
     config = Config()
     config.set_main_option("script_location", "migrations")
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["d68a001"]
+    assert script.get_heads() == ["d214a001"]
     assert script.get_revision("d68a001").down_revision == "d211a002"
     assert script.get_revision("d211a002").down_revision == "d211a001"
     assert script.get_revision("d211a001").down_revision == "d210a001"

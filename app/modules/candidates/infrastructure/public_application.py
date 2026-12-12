@@ -1,6 +1,6 @@
 from hashlib import sha256
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.modules.audit.persistence import append_audit
@@ -48,7 +48,8 @@ class SqlAlchemyApplicationRepository:
     def find_id_by_email(self, tenant_id, email):
         return self.session.scalar(
             select(Record.id).where(
-                Record.tenant_id == tenant_id, func.lower(Record.email) == email
+                Record.tenant_id == tenant_id,
+                Record.email_bidx == CandidatePiiVault(self.session).email_index(tenant_id, email),
             )
         )
 

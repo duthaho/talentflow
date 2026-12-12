@@ -17,6 +17,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from app.api.candidate_presenter import present_candidate
 from app.modules.candidates.pii import CandidatePiiVault
 from app.modules.identity.security import ActorContext, resolve_actor
 from app.shared.crypto.ports import PiiIntegrityError
@@ -25,12 +26,30 @@ from app.shared.idempotency import IdempotencyRecord
 
 
 class Replay(Exception):
-    def __init__(self, record: IdempotencyRecord):
+    def __init__(self, record: IdempotencyRecord, body):
         self.response = Response(
-            content=json.dumps(record.body, ensure_ascii=False, separators=(",", ":")),
+            content=json.dumps(body, ensure_ascii=False, separators=(",", ":")),
             status_code=record.status_code,
             headers={**record.headers, "Idempotent-Replayed": "true"},
         )
+
+
+def _contains_candidate_pii(value):
+    if isinstance(value, dict):
+        return {"email", "first_name"} <= value.keys() or any(
+            _contains_candidate_pii(item) for item in value.values()
+        )
+    return isinstance(value, list) and any(_contains_candidate_pii(item) for item in value)
+
+
+def _purged():
+    return HTTPException(
+        404,
+        detail={
+            "problem_type": "idempotency-result-purged",
+            "detail": "The result of this command is no longer available.",
+        },
+    )
 
 
 def _busy() -> HTTPException:
@@ -96,10 +115,22 @@ def _reserve(request: Request, session: Session, actor: ActorContext, key: str, 
     record = session.scalar(select(IdempotencyRecord).where(*scope))
     if record is None:
         raise _busy()  # A concurrent expiry cleanup removed it; retry safely.
+    if record.state == "shredded":
+        raise _purged()
     if record.fingerprint != digest:
         raise HTTPException(422, "Idempotency-Key was already used for a different command")
     if record.state == "completed":
-        raise Replay(record)
+        body = record.body
+        if record.subject_id is None and _contains_candidate_pii(body):
+            raise PiiIntegrityError() from None
+        if record.subject_id is not None:
+            vault = CandidatePiiVault(session)
+            case = vault.lock_case(record.tenant_id, record.subject_id)
+            if case is None or case.anonymized_at is not None:
+                raise _purged() from None
+            body = vault.open_body(record, case=case)
+            body = present_candidate(body, actor)
+        raise Replay(record, body)
     raise _busy()
 
 
@@ -135,15 +166,16 @@ def _complete(session: Session, record_id: str, response: Response) -> None:
     request = session.info.get("event_request")
     subject = getattr(request.state, "pii_subject", None) if request is not None else None
 
-    def contains_pii(value):
-        if isinstance(value, dict):
-            return {"email", "first_name"} <= value.keys() or any(
-                contains_pii(v) for v in value.values()
-            )
-        return isinstance(value, list) and any(contains_pii(v) for v in value)
-
-    if contains_pii(body) and subject is None:
+    if _contains_candidate_pii(body) and subject is None:
         raise PiiIntegrityError() from None
+    if subject and isinstance(body, dict) and {"first_name", "email"} <= body.keys():
+        vault = CandidatePiiVault(session)
+        case = vault.lock_case(*subject)
+        if case is None or case.anonymized_at is not None:
+            raise _purged() from None
+        # Encrypt the canonical response. Replay can then apply either newly
+        # granted or newly revoked PII permission, rather than storing a mask.
+        body = body | vault.open_cases(subject[0], [case])[case.id]
     body_enc = (
         CandidatePiiVault(session).seal_body(
             tenant_id=subject[0], candidate_id=subject[1], record_id=record_id, body=body

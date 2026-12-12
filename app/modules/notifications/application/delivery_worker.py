@@ -9,6 +9,7 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import sessionmaker
 
 from app.modules.notifications.persistence import NotificationDelivery
+from app.shared.crypto.ports import KeyServiceUnavailable
 from app.shared.observability import dead_letters, delivery_attempts, worker_claims
 
 Sender = Callable[[NotificationDelivery], None]
@@ -39,6 +40,22 @@ class DeliveryWorker:
                 span.set_attribute("notification.delivery_id", delivery.id)
                 try:
                     self.sender(delivery)
+                except KeyServiceUnavailable:
+                    # Keep the lease as a bounded delay, without consuming delivery
+                    # attempts or spinning through the retry budget during an outage.
+                    with self.sessions.begin() as session:
+                        session.execute(
+                            update(NotificationDelivery)
+                            .where(
+                                NotificationDelivery.id == delivery.id,
+                                NotificationDelivery.lease_owner == self.worker_id,
+                            )
+                            .values(
+                                attempts=NotificationDelivery.attempts - 1,
+                                last_error="Key service is unavailable",
+                            )
+                        )
+                    break
                 except Exception as error:
                     self._fail(delivery.id, str(error))
                 else:
