@@ -7,7 +7,13 @@ from uuid import UUID
 from sqlalchemy import select
 
 import app.shared.models  # noqa: F401
-from app.modules.candidates.infrastructure.pii_rotation import destroy, finalize, rotate
+from app.modules.candidates.infrastructure.pii_rotation import (
+    TenantKeysDestroyed,
+    destroy,
+    finalize,
+    lock_tenant,
+    rotate,
+)
 from app.modules.organization.persistence import Tenant
 from app.shared.crypto.factory import build_key_service, build_operator_key_service
 from app.shared.database import DatabaseRole, build_session_factory
@@ -64,8 +70,21 @@ def main(argv=None):
                 ids = session.scalars(query).all()
                 if tenant and not ids:
                     parser.error("Tenant not found")
+                session.commit()
+                skipped = 0
                 for tenant_id in ids:
-                    service.provision_tenant_keys(tenant_id)
+                    try:
+                        with session.begin():
+                            bind_tenant(session, tenant_id)
+                            # Share the operator lock and destruction guard so a
+                            # concurrent destroy cannot be followed by recreation.
+                            lock_tenant(session, tenant_id)
+                            service.provision_tenant_keys(tenant_id)
+                    except TenantKeysDestroyed as error:
+                        if tenant:
+                            parser.error(str(error))
+                        skipped += 1
+                print(f"Skipped destroyed tenants: {skipped}")
                 return 0
             with session.begin():
                 bind_tenant(session, tenant)

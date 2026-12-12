@@ -315,3 +315,31 @@ def test_incomplete_rewrap_response_rolls_back(graph):
             rewrap_batch(s, service, tenant, 2)
         s.rollback()
         assert s.get(CandidateDataKey, case).wrapped_dek == old.wrapped
+
+
+@pytest.mark.parametrize("all_tenants", [False, True])
+def test_provision_refuses_destroyed_tenant_and_all_continues(
+    graph, monkeypatch, capsys, all_tenants
+):
+    from unittest.mock import Mock
+
+    engine, service, tenant, _, _ = graph
+    active = str(uuid4())
+    with Session(engine) as s:
+        s.add(Tenant(id=active, name="Active", slug=active))
+        s.commit()
+        destroy(s, service, tenant)
+    provision = Mock()
+    service.provision_tenant_keys = provision
+    service.close = lambda: None
+    monkeypatch.setattr(pii_keys, "build_key_service", lambda *args, **kwargs: service)
+    if all_tenants:
+        assert pii_keys.main(["provision", "--all"]) == 0
+        provision.assert_called_once_with(active)
+        assert "Skipped destroyed tenants: 1" in capsys.readouterr().out
+    else:
+        with pytest.raises(SystemExit) as error:
+            pii_keys.main(["provision", "--tenant", tenant])
+        assert error.value.code == 2
+        assert "Tenant key destruction has been requested" in capsys.readouterr().err
+        provision.assert_not_called()

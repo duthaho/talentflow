@@ -112,9 +112,13 @@ Neither plaintext keys nor wraps nor blind indexes enter the audit payload.
 If a delete or verification fails, assume partial destruction, retain the audit
 record and rerun with fresh credentials and confirmation. Already absent keys
 are skipped and both absences are verified again. Subsequent rotate/finalize
-commands refuse a tenant with a destruction-request audit event. Do not recreate
-its keys: new material cannot decrypt saved ciphertext. Other tenants' keys are
-untouched. Existing in-flight DEKs in process memory are not retroactively
+commands refuse a tenant with a destruction-request audit event. Provisioning
+enforces the same guard under the tenant operator lock: `provision --tenant <uuid>`
+exits with an error for that tenant; `provision --all` skips it and reports
+`Skipped destroyed tenants: <count>` while provisioning other tenants. This also
+blocks provisioning after a partial or failed destruction request. Keep the
+durable audit record intact. New material cannot decrypt saved ciphertext. Other
+tenants' keys are untouched. Existing in-flight DEKs in process memory are not retroactively
 revoked; finish or stop those units of work and discard their caches.
 
 ## OpenBao unavailable or access denied

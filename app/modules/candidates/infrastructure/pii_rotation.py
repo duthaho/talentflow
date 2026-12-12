@@ -11,6 +11,10 @@ from app.modules.organization.persistence import Tenant
 from app.shared.crypto.ports import PiiIntegrityError, wrap_version
 
 
+class TenantKeysDestroyed(ValueError):
+    """A durable destruction request prevents all future key provisioning."""
+
+
 def audit(session, tenant_id, action, *, operator="pii-operator", **metadata):
     return append_audit(
         session,
@@ -41,7 +45,7 @@ def lock_tenant(session, tenant_id, *, destroying=False):
             )
         )
     ):
-        raise ValueError("Tenant key destruction has been requested")
+        raise TenantKeysDestroyed("Tenant key destruction has been requested")
 
 
 def rotate(session, service, tenant_id, *, operator="pii-operator"):

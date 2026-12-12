@@ -264,3 +264,34 @@ def test_operator_cli_app_role_binds_rls_and_records_audit(graph, bao, monkeypat
         ]
         assert all(e.actor_id == "test-operator" for e in events)
         assert all(set(e.metadata_json) <= {"version"} for e in events)
+
+
+@pytest.mark.parametrize("all_tenants", [False, True])
+def test_provision_after_shred_keeps_both_keys_absent(graph, bao, monkeypatch, capsys, all_tenants):
+    from app.workers.pii_keys import main
+
+    setup, sessions, tenants, _, _ = graph
+    tenant, other = tenants
+    root, clients, _ = bao
+    other_key = clients["tf-api"].generate_dek(other)
+    with Session(setup) as s:
+        destroy(s, clients["tf-tenant-purge"], tenant)
+    provision = clients["tf-key-provision"]
+    monkeypatch.setenv(
+        "DATABASE_URL", sessions.kw["bind"].url.render_as_string(hide_password=False)
+    )
+    monkeypatch.setenv("OPENBAO_ADDR", str(provision._client.base_url).removesuffix("/v1/"))
+    monkeypatch.setenv("KEY_SERVICE_BACKEND", "openbao")
+    monkeypatch.setenv("OPENBAO_PROVISION_ROLE_ID", provision._role_id)
+    monkeypatch.setenv("OPENBAO_PROVISION_SECRET_ID", provision._secret_id)
+    if all_tenants:
+        assert main(["provision", "--all"]) == 0
+        assert "Skipped destroyed tenants: 1" in capsys.readouterr().out
+    else:
+        with pytest.raises(SystemExit) as error:
+            main(["provision", "--tenant", tenant])
+        assert error.value.code == 2
+        assert "Tenant key destruction has been requested" in capsys.readouterr().err
+    for name in key_names(tenant):
+        assert root._request("GET", f"keys/{name}", missing_ok=True) is None
+    assert clients["tf-api"].unwrap_deks(other, [other_key.wrapped]) == [other_key.plaintext]
