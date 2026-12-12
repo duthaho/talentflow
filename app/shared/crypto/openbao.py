@@ -129,6 +129,8 @@ class OpenBaoKeyService:
         __tracebackhide__ = True
         with self._lock:
             if self._operator_token:
+                if self._expires_at and time.monotonic() >= self._expires_at:
+                    raise KeyServiceUnavailable() from None
                 return self._token
             now = time.monotonic()
             if self._token and now < self._refresh_at:
@@ -294,9 +296,13 @@ class OpenBaoKeyService:
 
     def destroy_tenant_keys(self, tenant_id):
         with self._operation("destroy", tenant_id):
-            for name in key_names(tenant_id):
-                self._request("POST", f"keys/{name}/config", {"deletion_allowed": True})
-                self._request("DELETE", f"keys/{name}")
+            names = key_names(tenant_id)
+            for name in names:
+                # Resume safely after a failure between the two deletes.
+                if self._request("GET", f"keys/{name}", missing_ok=True) is not None:
+                    self._request("POST", f"keys/{name}/config", {"deletion_allowed": True})
+                    self._request("DELETE", f"keys/{name}")
+            for name in names:
                 if self._request("GET", f"keys/{name}", missing_ok=True) is not None:
                     raise KeyServiceUnavailable() from None
 
