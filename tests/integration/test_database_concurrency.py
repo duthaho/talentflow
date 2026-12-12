@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+from datetime import UTC, datetime
 from threading import Event, Lock
 from unittest.mock import patch
 from uuid import uuid4
@@ -13,20 +14,21 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
 
 from app.main import create_app
+from app.modules.organization.persistence import Membership, Requisition, Tenant
 from app.shared.settings import Settings
 from tests.integration.test_tenant_rbac import bootstrap_tenant
 from tests.postgres import isolated_schema, migrate_schema
 
 
 @pytest.fixture(scope="module")
-def database_url():
+def database():
     url = os.getenv("CAREERS_TEST_DATABASE_URL")
     if url:
         with isolated_schema(url) as (setup, runtime):
             migrate_schema(setup)
-            yield runtime.url
+            yield runtime.url, setup
     else:
-        yield None
+        yield None, None
 
 
 @pytest.mark.parametrize(
@@ -34,12 +36,12 @@ def database_url():
     [(route, False) for route in ("listing", "consent", "apply", "staff")]
     + [("listing", True), ("apply", True)],
 )
-def test_requests_do_not_starve_connection_holders(tmp_path, database_url, route, defaults):
+def test_requests_do_not_starve_connection_holders(tmp_path, database, route, defaults):
+    database_url, setup = database
     if database_url is None and route == "apply":
         pytest.skip("Concurrent writes require disposable PostgreSQL, not SQLite's writer lock")
     # Default pools need at least 55 callers to occupy 15 connections, 25
-    # checkout workers and 15 queued continuations. Sixty forces that cycle
-    # without adding another 60 unrelated serialized audit-chain writes.
+    # checkout workers and 15 queued continuations. Sixty forces that cycle.
     tokens, callers = (40, 60) if defaults else (4, 16)
     engine = create_engine(
         database_url or f"sqlite:///{tmp_path / 'pool.db'}",
@@ -67,10 +69,16 @@ def test_requests_do_not_starve_connection_holders(tmp_path, database_url, route
 
     app.add_exception_handler(Exception, capture_error)
     with TestClient(app, raise_server_exceptions=True) as client:
+        contexts = []
+        # Audit appends deliberately serialize within a tenant. Distinct tenants
+        # isolate worker/connection starvation from that unrelated row-lock wait,
+        # including under coverage instrumentation on a busy CI host.
         tenant = bootstrap_tenant(client, "pool-" + uuid4().hex[:16], "admin")
         headers = {"X-Tenant-Id": tenant["id"], "X-Actor-Id": "admin"}
         job = client.post(
-            "/v1/requisitions", headers=headers, json={"title": "Engineer", "department": "Demo"}
+            "/v1/requisitions",
+            headers=headers,
+            json={"title": "Engineer", "department": "Demo"},
         ).json()
         assert (
             client.patch(
@@ -80,6 +88,36 @@ def test_requests_do_not_starve_connection_holders(tmp_path, database_url, route
             ).status_code
             == 200
         )
+        contexts.append((tenant, headers, job))
+        if route == "apply":
+            tenants, jobs = [], []
+            for _ in range(callers - 1):
+                tenant = {"id": str(uuid4()), "name": "Pool test", "slug": uuid4().hex}
+                job = {
+                    "id": str(uuid4()),
+                    "tenant_id": tenant["id"],
+                    "title": "Engineer",
+                    "department": "Demo",
+                    "created_by": "admin",
+                    "published": True,
+                    "published_at": datetime.now(UTC),
+                }
+                app.state.key_service.provision_tenant_keys(tenant["id"])
+                tenants.append(tenant)
+                jobs.append(job)
+                contexts.append((tenant, {**headers, "X-Tenant-Id": tenant["id"]}, job))
+            # Synthetic fixture data only: the migrator owns this disposable
+            # schema. Every concurrent HTTP request still uses the real app role.
+            with setup.begin() as connection:
+                connection.execute(Tenant.__table__.insert(), tenants)
+                connection.execute(
+                    Membership.__table__.insert(),
+                    [
+                        {"tenant_id": t["id"], "user_id": "admin", "role": "tenant_admin"}
+                        for t in tenants
+                    ],
+                )
+                connection.execute(Requisition.__table__.insert(), jobs)
 
         async def set_tokens(tokens):
             limiter = anyio.to_thread.current_default_thread_limiter()
@@ -117,6 +155,7 @@ def test_requests_do_not_starve_connection_holders(tmp_path, database_url, route
                 ) as concurrent:
 
                     async def request(index):
+                        tenant, headers, job = contexts[index % len(contexts)]
                         if route == "apply":
                             return await concurrent.post(
                                 f"/v1/public/tenants/{tenant['slug']}/requisitions/{job['id']}/applications",

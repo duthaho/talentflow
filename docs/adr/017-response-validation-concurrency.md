@@ -78,13 +78,17 @@ response passthrough. HTTP contention tests use 2 connections, 4 worker tokens
 and 16 callers with a 1-second timeout; listing and apply also exercise the
 default 15 connections / 40 tokens with 60 callers and a 10-second timeout.
 Sixty exceeds the 55 callers needed to occupy 15 connections, 25 checkout
-workers and 15 queued continuations, without doubling unrelated audit writes.
+workers and 15 queued continuations. Application callers use distinct tenants
+to isolate the shared-pool cycle from deliberate per-tenant audit serialization;
+shortened pool timeouts must not measure audit throughput under coverage.
 Only tests shorten timeouts. A checkout barrier holds the first wave of
 tenant/membership reads until all worker tokens have attempted a connection;
 this forces overlap without timing-dependent sleeps.
 Application concurrency runs on PostgreSQL with the real app role, avoiding
 SQLite's unrelated concurrent-writer locking. Tests create a disposable migrated
 schema and restore the worker limiter and event listeners afterward.
+Additional synthetic tenants and published requisitions are bulk-seeded by the
+schema owner; all measured HTTP requests use the actual application role.
 
 Rollback consists of reverting this change; no migration, configuration change
 or dependency is required. The tradeoff is response validation CPU time on the
