@@ -1,5 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import Depends, HTTPException, Query, Response, status
 
+from app.api.routing import APIRouter
 from app.api.schemas import AuditEventResponse, CaseAuditEventItem, CaseAuditEventPage
 from app.modules.audit.application.case_timeline import (
     CandidateNotFoundError,

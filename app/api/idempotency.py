@@ -9,7 +9,6 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import Depends, Header, HTTPException, Request, Response
-from fastapi.routing import APIRoute
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -18,6 +17,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.api.candidate_presenter import present_candidate
+from app.api.routing import ResponseRoute
 from app.modules.candidates.pii import CandidatePiiVault
 from app.modules.identity.security import ActorContext, resolve_actor
 from app.shared.crypto.ports import PiiIntegrityError
@@ -205,7 +205,7 @@ def _complete(session: Session, record_id: str, response: Response) -> None:
     session.commit()
 
 
-class CommandRoute(APIRoute):
+class CommandRoute(ResponseRoute):
     """Append the guard after route dependencies, including current permissions."""
 
     def __init__(self, path, endpoint, **kwargs):

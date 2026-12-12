@@ -1,5 +1,6 @@
-from fastapi import APIRouter, Depends
+from fastapi import Depends
 
+from app.api.routing import APIRouter
 from app.api.schemas import PipelineReportResponse
 from app.modules.identity.security import ActorContext, require
 from app.modules.reporting.application.pipeline_report import GetPipelineReportHandler

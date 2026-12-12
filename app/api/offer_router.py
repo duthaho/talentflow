@@ -1,6 +1,6 @@
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import Depends, HTTPException, Query, Request, Response, status
 
 from app.api.conditional_requests import (
     CONDITIONAL_RESPONSES,
@@ -11,6 +11,7 @@ from app.api.conditional_requests import (
     precondition_exception,
 )
 from app.api.idempotency import CommandRoute
+from app.api.routing import APIRouter
 from app.api.schemas import (
     ApproveOfferRequest,
     CreateOfferRequest,

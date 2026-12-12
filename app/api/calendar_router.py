@@ -1,8 +1,9 @@
 from hashlib import sha256
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import Depends, HTTPException, Query, Request, Response, status
 
+from app.api.routing import APIRouter
 from app.api.schemas import (
     CalendarSubscriptionResponse,
     CalendarSubscriptionSummary,

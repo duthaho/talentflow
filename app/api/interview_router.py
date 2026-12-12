@@ -1,9 +1,10 @@
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import Depends, HTTPException, Query, Request, Response, status
 
 from app.api.candidate_presenter import present_candidate
 from app.api.idempotency import CommandRoute
+from app.api.routing import APIRouter
 from app.api.schemas import (
     CreateInterviewRequest,
     FeedbackResponse,

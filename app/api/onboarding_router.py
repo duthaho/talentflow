@@ -4,7 +4,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -18,6 +18,7 @@ from app.api.conditional_requests import (
     precondition_exception,
 )
 from app.api.idempotency import CommandRoute
+from app.api.routing import APIRouter
 from app.modules.feature_flags.application.flags import ONBOARDING_SAGA, Context
 from app.modules.identity.security import ActorContext, permissions_for, require, resolve_actor
 from app.modules.onboarding.infrastructure.management import command, view

@@ -5,12 +5,13 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 
 from app.api.conditional_requests import parse_if_match, precondition_exception
 from app.api.idempotency import CommandRoute
+from app.api.routing import APIRouter
 from app.modules.feature_flags.application.flags import WEBHOOKS_OUTBOUND, Context
 from app.modules.identity.security import ActorContext, permissions_for, resolve_actor
 from app.modules.webhooks.application.contracts import EVENT_TYPES, WebhookError
