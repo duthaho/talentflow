@@ -1,7 +1,7 @@
 """Keep response validation from competing with blocking database work."""
 
 from functools import wraps
-from inspect import iscoroutinefunction
+from inspect import iscoroutinefunction, signature
 
 from fastapi import APIRouter as FastAPIRouter
 from fastapi.routing import APIRoute
@@ -17,6 +17,9 @@ class ResponseRoute(APIRoute):
             async def call(**values):
                 return await run_in_threadpool(original, **values)
 
+            # Resolve postponed annotations in the endpoint's own globals before
+            # FastAPI inspects this wrapper's different module namespace.
+            call.__signature__ = signature(original, eval_str=True)
             endpoint = call
         # FastAPI validates async endpoints' responses on the event loop. A sync
         # endpoint otherwise queues another worker while its session is still

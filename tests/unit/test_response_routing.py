@@ -66,3 +66,18 @@ def test_invalid_responses_still_fail_and_async_response_objects_pass_through():
         assert response.text == "calendar"
         assert response.headers["content-type"].startswith("text/calendar")
         assert response.headers["x-test"] == "kept"
+
+
+def test_postponed_endpoint_annotations_resolve_in_the_original_namespace():
+    class Payload(BaseModel):
+        value: int
+
+    namespace = {"Payload": Payload}
+    exec("def endpoint(payload: 'Payload') -> 'Payload': return payload", namespace)
+    router = APIRouter()
+    router.add_api_route("/typed", namespace["endpoint"], methods=["POST"])
+    app = FastAPI()
+    app.include_router(router)
+    with TestClient(app) as client:
+        assert client.post("/typed", json={"value": 42}).json() == {"value": 42}
+        assert client.post("/typed", json={"value": "invalid"}).status_code == 422
