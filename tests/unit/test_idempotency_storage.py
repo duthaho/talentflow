@@ -142,7 +142,7 @@ def test_response_storage_allowlists_headers():
             "location": "/v1/example",
             "etag": '"3"',
         }
-        replay = Replay(record).response
+        replay = Replay(record, record.body).response
         assert replay.status_code == 201
         assert replay.headers["Location"] == "/v1/example"
         assert replay.headers["ETag"] == '"3"'

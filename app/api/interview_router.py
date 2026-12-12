@@ -2,6 +2,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
+from app.api.candidate_presenter import present_candidate
 from app.api.idempotency import CommandRoute
 from app.api.schemas import (
     CreateInterviewRequest,
@@ -80,7 +81,7 @@ def list_interviews(
         ) from error
     response.headers["Cache-Control"] = "private, no-store"
     return InterviewListResponse(
-        items=[InterviewListItem(**item.__dict__) for item in page.items],
+        items=[InterviewListItem(**present_candidate(item.__dict__, actor)) for item in page.items],
         next_cursor=page.next_cursor,
         total=page.total,
     )

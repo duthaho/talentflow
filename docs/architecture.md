@@ -237,6 +237,7 @@ Each consumer records `(consumer, event_id)` in an inbox table in the same trans
 | Permission | `tenant_admin` | `recruiter` | `auditor` | `hiring_manager` | `interviewer` |
 | --- | --- | --- | --- | --- | --- |
 | `requisition:create` | ✓ | ✓ |  |  |  |
+| `candidate:pii:read` | ✓ | ✓ | | | |
 | `candidate:create` | ✓ | ✓ |  |  |  |
 | `candidate:transition` | ✓ | ✓ |  |  |  |
 | `candidate:attachment` | ✓ | ✓ |  |  |  |

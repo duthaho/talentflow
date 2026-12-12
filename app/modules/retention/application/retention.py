@@ -147,5 +147,14 @@ class RetentionService:
                 correlation_id=correlation_id,
                 metadata={"pii": "anonymized"},
             )
+            self._audit.record(
+                tenant_id=tenant_id,
+                actor_id=actor_id,
+                action="pii.candidate.crypto_shredded",
+                aggregate_type="candidate_case",
+                aggregate_id=candidate_id,
+                correlation_id=correlation_id,
+                metadata={},
+            )
         self._unit_of_work.commit()
         return len(candidate_ids)

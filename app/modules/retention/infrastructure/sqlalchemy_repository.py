@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, exists, select, update
+from sqlalchemy import delete, exists, null, select, update
 from sqlalchemy.orm import Session
 
 from app.modules.attachments.application.ports import AttachmentStorage
@@ -142,15 +142,20 @@ class SqlAlchemyRetentionRepository:
                     IdempotencyRecord.tenant_id == tenant_id,
                     IdempotencyRecord.subject_id == record.id,
                 )
-                .values(body_enc=None)
+                .values(
+                    state="shredded", body=null(), body_enc=None, headers=null(), fingerprint=""
+                )
             )
             record.first_name_enc = record.last_name_enc = record.email_enc = None
             record.email_bidx = None
             record.name_tokens_bidx = []
-            record.first_name = "Redacted"
-            record.last_name = "Candidate"
-            record.email = f"purged+{record.id}@redacted.invalid"
+            record.first_name = None
+            record.last_name = None
+            record.email = None
             record.anonymized_at = now
+            cached = self._session.info.get("pii_deks", {}).pop((tenant_id, record.id), None)
+            if cached is not None:
+                cached[:] = b"\0" * len(cached)
         return [record.id for record in records]
 
 

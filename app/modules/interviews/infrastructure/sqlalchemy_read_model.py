@@ -4,6 +4,7 @@ from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.modules.candidates.persistence import CandidateCase
+from app.modules.candidates.pii import CandidatePiiVault
 from app.modules.interviews.application.ports import (
     InterviewerItem,
     InterviewListItem,
@@ -47,8 +48,7 @@ class SqlAlchemyInterviewReadModel:
             select(
                 Interview.id,
                 Interview.candidate_case_id,
-                CandidateCase.first_name,
-                CandidateCase.last_name,
+                CandidateCase,
                 Requisition.title,
                 Interview.interviewer_id,
                 User.email,
@@ -76,12 +76,15 @@ class SqlAlchemyInterviewReadModel:
             )
             or 0
         )
+        opened = CandidatePiiVault(self._session).open_cases(
+            tenant_id, [row.CandidateCase for row in page_rows], fields=("first_name", "last_name")
+        )
         return InterviewPage(
             items=[
                 InterviewListItem(
                     id=row.id,
                     candidate_case_id=row.candidate_case_id,
-                    candidate_name=f"{row.first_name} {row.last_name}",
+                    candidate_name=f"{opened[row.candidate_case_id]['first_name']} {opened[row.candidate_case_id]['last_name']}",
                     requisition_title=row.title,
                     interviewer_id=row.interviewer_id,
                     interviewer_email=row.email,

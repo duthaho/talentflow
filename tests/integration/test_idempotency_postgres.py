@@ -36,6 +36,9 @@ def test_parallel_commands_execute_once_across_api_instances(monkeypatch, comman
     settings = Settings(app_env="test", rate_limit_enabled=False)
     first_app = create_app(POSTGRES_URL, settings)
     second_app = create_app(POSTGRES_URL, settings)
+    # API replicas share one external key store in production. The semantic
+    # memory adapter must represent that same shared service in this test.
+    second_app.state.key_service = first_app.state.key_service
     with TestClient(first_app) as first, TestClient(second_app) as second:
         suffix = uuid4().hex
         admin, manager = f"admin-{suffix}", f"manager-{suffix}"

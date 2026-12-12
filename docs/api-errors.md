@@ -123,3 +123,10 @@ PII key operations, including tenant key provisioning, fail closed with `503` an
 PII. A tenant provisioning failure writes no tenant row. `/health/ready` returns
 `200` with `status: degraded` and `checks.key_service: down` when only OpenBao is
 unavailable. See ADR 015 for configuration and recovery.
+
+## idempotency-result-purged
+
+HTTP 404. The candidate result of an earlier command was crypto-shredded. The
+retry key is tombstoned until its normal TTL expires; retrying it never executes
+the command again, even with a different payload. Use a new key for a new
+application. Live candidate replays apply the caller's current PII permission.

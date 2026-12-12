@@ -310,7 +310,7 @@ def test_purge_backfill_serializes_without_resurrection(graph, bao, tmp_path, fi
     with Session(setup) as s, s.begin():
         assert backfill_batch(s, api) == 0
         row = s.get(CandidateCase, case_id)
-        assert row.anonymized_at is not None and row.first_name == "Redacted"
+        assert row.anonymized_at is not None and row.first_name is None
         assert row.first_name_enc is None and row.last_name_enc is None and row.email_enc is None
         assert row.email_bidx is None and row.name_tokens_bidx == []
         assert s.get(CandidateDataKey, case_id) is None

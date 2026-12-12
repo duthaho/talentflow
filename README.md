@@ -270,3 +270,12 @@ mandatory `pii-openbao` CI suite with `bash scripts/verify_pii_openbao.sh`.
 Candidate PII expand/dual-write rollout and resumable verification: [PII backfill runbook](docs/runbooks/pii-backfill.md).
 
 PII KEK rotation, candidate/tenant crypto-shredding and backup limits: [key operations runbook](docs/runbooks/pii-key-operations.md).
+
+### Candidate ciphertext reads (DUTH-214)
+
+Candidate APIs and interview/onboarding/notification readers now use envelope
+ciphertext. Email is masked without `candidate:pii:read`. Candidate search matches
+**exact email, or whole name words**; email queries require that permission.
+Crypto-shred purge deletes the live DEK and tombstones command replays without an
+OpenBao call. See the [cutover and rollback runbook](docs/runbooks/pii-read-cutover.md).
+Plaintext dual writes remain until DUTH-216, and column removal is DUTH-217.

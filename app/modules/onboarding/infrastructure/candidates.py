@@ -3,6 +3,7 @@
 from sqlalchemy import select
 
 from app.modules.candidates.persistence import CandidateCase
+from app.modules.candidates.pii import CandidatePiiVault
 from app.modules.onboarding.application.ports import CandidateSnapshot
 
 
@@ -20,11 +21,10 @@ class SqlCandidatesReader:
         )
         if record is None:
             return None
+        pii = CandidatePiiVault(self.session).open_cases(tenant_id, [record])[record.id]
         return CandidateSnapshot(
             stage=record.stage,
             requisition_id=record.requisition_id,
             hire_start_date=record.hire_start_date,
-            first_name=record.first_name,
-            last_name=record.last_name,
-            email=record.email,
+            **pii,
         )
