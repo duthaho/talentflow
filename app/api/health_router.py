@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Request, status
+from fastapi import Request, status
 from sqlalchemy import text
 
+from app.api.routing import APIRouter
 from app.shared.crypto.ports import KeyServiceUnavailable
 from app.shared.observability import prometheus_response
 from app.shared.problem_details import problem_response, problem_type

@@ -1,5 +1,6 @@
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import Depends, Request, Response
 
+from app.api.routing import APIRouter
 from app.api.schemas import CurrentActorResponse, Features, WebhooksFeature
 from app.modules.feature_flags.application.flags import ONBOARDING_SAGA, Context, webhooks_state
 from app.modules.identity.security import ROLE_PERMISSIONS, ActorContext, resolve_actor

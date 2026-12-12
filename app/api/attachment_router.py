@@ -1,11 +1,12 @@
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api.routing import APIRouter
 from app.api.schemas import AttachmentPolicyResponse, AttachmentResponse
 from app.api.upload_framing import read_upload_body, require_upload_length
 from app.modules.attachments.application.attachment_service import (

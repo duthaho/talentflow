@@ -1,8 +1,9 @@
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
+from fastapi import Depends, Header, HTTPException, Request, Response, status
 
 from app.api.idempotency import CommandRoute
+from app.api.routing import APIRouter
 from app.api.schemas import (
     LegalHoldRequest,
     LegalHoldResponse,

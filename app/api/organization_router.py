@@ -1,9 +1,10 @@
 from functools import partial
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi import Depends, Header, HTTPException, Query, Request, status
 
 from app.api.idempotency import CommandRoute
+from app.api.routing import APIRouter
 from app.api.schemas import (
     CreateRequisitionRequest,
     CreateTenantRequest,

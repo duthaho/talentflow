@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
@@ -8,6 +8,7 @@ from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.attachment_router import _service
+from app.api.routing import APIRouter
 from app.api.upload_framing import read_upload_body, require_upload_length
 from app.modules.attachments.application.attachment_service import ALLOWED_CONTENT_TYPES
 from app.modules.candidates.application.consent import VERSION, render_consent
@@ -135,6 +136,27 @@ _MULTIPART = {
 }
 
 
+def _submit(request: Request, session, application: Application) -> str:
+    """Lookup, bind and submit without releasing the worker between DB calls."""
+    settings = request.app.state.runtime_settings
+    with session:
+        session.info["careers_correlation_id"] = application.correlation_id
+        if not application.fields.get("website"):
+            try:
+                tenant_or_404(session, application.slug)
+            except HTTPException as error:
+                if error.status_code == 404:
+                    raise ApplicationError(404, "Requisition not found") from error
+                raise
+        return SubmitApplicationHandler(
+            SqlAlchemyApplicationRepository(session),
+            AttachmentIntake(_service(request, session)),
+            RedisApplicationThrottle(
+                request.app.state.rate_limiter, settings.careers_apply_limit_per_email_per_day
+            ),
+        ).handle(application)
+
+
 @router.post(
     "/tenants/{slug}/requisitions/{requisition_id}/applications",
     status_code=202,
@@ -178,24 +200,7 @@ async def apply(slug: str, requisition_id: str, request: Request, session: Sessi
             if error.status_code == 400:
                 raise HTTPException(422, "Invalid application form") from error
             raise
-        session.info["careers_correlation_id"] = application.correlation_id
-        if not application.fields.get("website"):
-            try:
-                await run_in_threadpool(tenant_or_404, session, slug)
-            except HTTPException as error:
-                if error.status_code == 404:
-                    raise ApplicationError(404, "Requisition not found") from error
-                raise
-        outcome = await run_in_threadpool(
-            SubmitApplicationHandler(
-                SqlAlchemyApplicationRepository(session),
-                AttachmentIntake(_service(request, session)),
-                RedisApplicationThrottle(
-                    request.app.state.rate_limiter, settings.careers_apply_limit_per_email_per_day
-                ),
-            ).handle,
-            application,
-        )
+        outcome = await run_in_threadpool(_submit, request, session, application)
         careers_applications.labels(outcome=outcome).inc()
     except ApplicationError as error:
         careers_applications.labels(
