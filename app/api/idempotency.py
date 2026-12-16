@@ -9,7 +9,7 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import Depends, Header, HTTPException, Request, Response
-from sqlalchemy import delete, select, text, update
+from sqlalchemy import delete, null, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import OperationalError
@@ -192,7 +192,7 @@ def _complete(session: Session, record_id: str, response: Response) -> None:
         .values(
             state="completed",
             status_code=response.status_code,
-            body=body,
+            body=null() if subject else body,
             subject_id=subject[1] if subject else None,
             body_enc=body_enc,
             headers={

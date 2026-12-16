@@ -67,12 +67,12 @@ def search_context(request):
                         id=f"{suffix}-0-{index:03}",
                         tenant_id=tenant["id"],
                         requisition_id=requisitions[0],
-                        first_name="Filler",
-                        last_name="Person",
-                        email=f"filler{index}@example.test",
                         stage="screening",
                         created_by=headers["X-Actor-Id"],
-                    )
+                    ),
+                    first_name="Filler",
+                    last_name="Person",
+                    email=f"filler{index}@example.test",
                 )
             for index, (first, last, email, stage, requisition) in enumerate(rows):
                 CandidatePiiVault(session).add(
@@ -80,12 +80,12 @@ def search_context(request):
                         id=f"{suffix}-1-{index:03}",
                         tenant_id=tenant["id"],
                         requisition_id=requisition,
-                        first_name=first,
-                        last_name=last,
-                        email=email,
                         stage=stage,
                         created_by=headers["X-Actor-Id"],
-                    )
+                    ),
+                    first_name=first,
+                    last_name=last,
+                    email=email,
                 )
             session.flush()
             bind_tenant(session, foreign["id"])
@@ -94,12 +94,12 @@ def search_context(request):
                     id=f"{suffix}-foreign",
                     tenant_id=foreign["id"],
                     requisition_id=requisitions[0],
-                    first_name="Ada",
-                    last_name="Lovelace",
-                    email="foreign@example.test",
                     stage="screening",
                     created_by=f"other-{suffix}",
-                )
+                ),
+                first_name="Ada",
+                last_name="Lovelace",
+                email="foreign@example.test",
             )
             session.flush()
             bind_tenant(session, tenant["id"])

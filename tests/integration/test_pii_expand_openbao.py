@@ -14,8 +14,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.modules.attachments.infrastructure.filesystem_storage import LocalAttachmentStorage
-from app.modules.candidates.infrastructure.pii_backfill import backfill_batch, incomplete_cases
-from app.modules.candidates.persistence import CandidateCase, CandidateConsent, CandidateDataKey
+from app.modules.candidates.infrastructure.pii_backfill import (
+    CandidateCase,
+    CandidateConsent,
+    backfill_batch,
+    incomplete_cases,
+)
+from app.modules.candidates.persistence import CandidateDataKey
 from app.modules.candidates.pii import CandidatePiiVault
 from app.modules.organization.persistence import Membership, Requisition, Tenant, User
 from app.modules.retention.infrastructure.sqlalchemy_repository import SqlAlchemyRetentionRepository
@@ -162,7 +167,8 @@ def test_backfill_resume_verify_and_roundtrip(graph, bao, monkeypatch):
             body = s.scalar(
                 select(IdempotencyRecord).where(IdempotencyRecord.subject_id == case_id)
             )
-            assert body.body_enc.startswith(b"v1:") and body.body["id"] == case_id
+            assert body.body_enc.startswith(b"v1:") and body.body is None
+            assert CandidatePiiVault(s, api).open_body(body, case=row)["id"] == case_id
             assert len(row.email_bidx) == 32 and len(row.name_tokens_bidx) == 2
     # Verify mode needs no OpenBao access and reports the actual DB state.
     from app.workers.pii_backfill import main
@@ -184,7 +190,7 @@ def test_expand_up_down_preserves_old_app_and_rls(graph, monkeypatch):
             VALUES (:id,:t,:j,'Legacy','Candidate',:email,'applied',1,:u,now())"""),
             dict(id=case_id, t=tenants[0], j=job, u=user, email=f"{uuid4()}@example.test"),
         )
-    command.upgrade(config, "head")
+    command.upgrade(config, "d214a001")
     with setup.connect() as c:
         assert c.execute(
             text(
@@ -214,7 +220,7 @@ def test_expand_up_down_preserves_old_app_and_rls(graph, monkeypatch):
     assert "candidate_data_keys" not in inspect(setup).get_table_names()
     with setup.connect() as c:
         assert c.scalar(text("SELECT count(*) FROM candidate_cases")) == 2
-    command.upgrade(config, "head")
+    command.upgrade(config, "d214a001")
 
 
 def test_cross_tenant_lookup_and_guard_make_no_b_key_call(graph, bao):
@@ -310,7 +316,7 @@ def test_purge_backfill_serializes_without_resurrection(graph, bao, tmp_path, fi
     with Session(setup) as s, s.begin():
         assert backfill_batch(s, api) == 0
         row = s.get(CandidateCase, case_id)
-        assert row.anonymized_at is not None and row.first_name is None
+        assert row.anonymized_at is not None
         assert row.first_name_enc is None and row.last_name_enc is None and row.email_enc is None
         assert row.email_bidx is None and row.name_tokens_bidx == []
         assert s.get(CandidateDataKey, case_id) is None

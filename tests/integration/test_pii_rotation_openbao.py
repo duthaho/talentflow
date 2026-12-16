@@ -18,6 +18,7 @@ from app.modules.candidates.infrastructure.pii_rotation import (
     rotate,
 )
 from app.modules.candidates.persistence import CandidateCase, CandidateDataKey
+from app.modules.candidates.pii import CandidatePiiVault
 from app.modules.organization.persistence import Requisition
 from app.modules.retention.infrastructure.sqlalchemy_repository import SqlAlchemyRetentionRepository
 from app.shared.crypto.factory import build_operator_key_service
@@ -114,10 +115,11 @@ def test_rotation_concurrent_reads_writes_resume_finalize(graph, bao):
         row = s.get(CandidateCase, ids[0])
         from app.modules.candidates.domain.pii_terms import email_input, name_input, name_tokens
 
-        assert api.blind_index(tenant, [email_input(row.email)])[0] == row.email_bidx
+        pii = CandidatePiiVault(s, api).open_cases(tenant, [row])[row.id]
+        assert api.blind_index(tenant, [email_input(pii["email"])])[0] == row.email_bidx
         assert (
             api.blind_index(
-                tenant, [name_input(t) for t in name_tokens(row.first_name, row.last_name)]
+                tenant, [name_input(t) for t in name_tokens(pii["first_name"], pii["last_name"])]
             )
             == row.name_tokens_bidx
         )

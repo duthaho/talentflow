@@ -55,13 +55,13 @@ def process():
                     id=case,
                     tenant_id=tenant,
                     requisition_id=req,
-                    first_name="PrivateName",
-                    last_name="PrivateLast",
-                    email="private@example.test",
                     stage="hired",
                     created_by="hire",
                     version=1,
-                )
+                ),
+                first_name="PrivateName",
+                last_name="PrivateLast",
+                email="private@example.test",
             )
             s.add(
                 append_audit(

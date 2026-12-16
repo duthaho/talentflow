@@ -6,8 +6,6 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from alembic import command
-from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.dialects.postgresql import insert
@@ -19,7 +17,8 @@ from app.main import create_app
 from app.modules.audit.infrastructure.chain import append_audit, verify_tenant
 from app.modules.audit.infrastructure.models import AuditChainHead
 from app.modules.candidates.infrastructure.public_application import SqlAlchemyApplicationRepository
-from app.modules.candidates.persistence import CandidateConsent
+from app.modules.candidates.persistence import CandidateCase, CandidateConsent
+from app.modules.candidates.pii import CandidatePiiVault
 from app.modules.organization.persistence import Requisition
 from app.shared.models import Base
 from app.shared.settings import Settings
@@ -28,6 +27,34 @@ from tests.fixtures.rls import seed_tenant
 from tests.integration.test_public_careers import apply
 from tests.integration.test_tenant_rbac import bootstrap_tenant
 from tests.postgres import isolated_schema, migrate_schema
+
+
+def _apply_revision(engine, module, direction):
+    """Isolate RLS/index reversibility from irreversible PII data erasure."""
+    from importlib import import_module
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    with engine.begin() as connection:
+        with Operations.context(MigrationContext.configure(connection)):
+            # The later expand migration attached another policy to the same
+            # function. Detach/restore that dependency within this isolated
+            # policy test, without undoing the PII data migration.
+            schema = connection.dialect.identifier_preparer.quote_schema(
+                connection.scalar(text("SELECT current_schema()"))
+            )
+            if module == "d211a001_tenant_rls" and direction == "downgrade":
+                connection.exec_driver_sql(
+                    f"DROP POLICY tenant_isolation ON {schema}.candidate_data_keys"
+                )
+            getattr(import_module("migrations.versions." + module), direction)()
+            if module == "d211a001_tenant_rls" and direction == "upgrade":
+                connection.exec_driver_sql(f"""CREATE POLICY tenant_isolation ON {schema}.candidate_data_keys
+                    FOR ALL TO talentflow_app
+                    USING (tenant_id = {schema}.app_current_tenant())
+                    WITH CHECK (tenant_id = {schema}.app_current_tenant())""")
+
 
 TABLES = sorted(t.name for t in Base.metadata.tables.values() if "tenant_id" in t.c)
 
@@ -76,7 +103,10 @@ def test_postgres_careers_consent_retention_and_application(graph, tmp_path):
         assert response.status_code == 202, response.text
         with app.state.session_factory() as session:
             bind_tenant(session, tenant["id"])
-            assert session.scalar(select(CandidateConsent.text)) == consent
+            session.info["key_service"] = app.state.key_service
+            row = session.scalar(select(CandidateCase))
+            accepted = session.get(CandidateConsent, row.id)
+            assert CandidatePiiVault(session).open_consent(row, accepted) == consent
 
 
 @pytest.fixture(scope="module")
@@ -296,10 +326,7 @@ def test_lookup_privileges_search_path_and_lifecycle(graph):
 
 def test_policy_migration_roundtrip_retains_data(graph, monkeypatch):
     setup, _, _, _ = graph
-    monkeypatch.setenv("MIGRATION_DATABASE_URL", setup.url.render_as_string(hide_password=False))
-    config = Config()
-    config.set_main_option("script_location", "migrations")
-    command.downgrade(config, "d210a001")
+    _apply_revision(setup, "d211a001_tenant_rls", "downgrade")
     with setup.connect() as c:
         assert c.scalar(text("SELECT count(*) FROM candidate_cases")) == 2
         assert not c.scalar(
@@ -315,7 +342,7 @@ def test_policy_migration_roundtrip_retains_data(graph, monkeypatch):
             )
             is None
         )
-    command.upgrade(config, "head")
+    _apply_revision(setup, "d211a001_tenant_rls", "upgrade")
     with setup.connect() as c:
         assert c.scalar(text("SELECT count(*) FROM candidate_cases")) == 2
 
@@ -500,10 +527,7 @@ def test_offer_inbox_index_roundtrip_preserves_rls_and_rows(graph, monkeypatch):
     assert index() is not None
     assert index()["column_names"] == ["tenant_id", "status", "id"]
     assert own_offers() == [ids["rls-a"]["offers"]]
-    monkeypatch.setenv("MIGRATION_DATABASE_URL", setup.url.render_as_string(hide_password=False))
-    config = Config()
-    config.set_main_option("script_location", "migrations")
-    command.downgrade(config, "d211a001")
+    _apply_revision(setup, "d211a002_offer_inbox_index", "downgrade")
     assert index() is None
     with setup.connect() as connection:
         assert connection.execute(
@@ -513,6 +537,6 @@ def test_offer_inbox_index_roundtrip_preserves_rls_and_rows(graph, monkeypatch):
         ).one() == (True, True)
         assert connection.scalar(text("SELECT count(*) FROM offers")) == 2
     assert own_offers() == [ids["rls-a"]["offers"]]
-    command.upgrade(config, "head")
+    _apply_revision(setup, "d211a002_offer_inbox_index", "upgrade")
     assert index()["column_names"] == ["tenant_id", "status", "id"]
     assert own_offers() == [ids["rls-a"]["offers"]]

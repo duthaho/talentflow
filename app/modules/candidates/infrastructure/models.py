@@ -38,9 +38,6 @@ class CandidateCase(Base):
     requisition_id: Mapped[str] = mapped_column(
         ForeignKey("requisitions.id", ondelete="RESTRICT"), nullable=False, index=True
     )
-    first_name: Mapped[str] = mapped_column(String(100), nullable=True)
-    last_name: Mapped[str] = mapped_column(String(100), nullable=True)
-    email: Mapped[str] = mapped_column(String(320), nullable=True)
     first_name_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
     last_name_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
     email_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
@@ -69,7 +66,6 @@ class CandidateConsent(Base):
         ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
     )
     version: Mapped[str] = mapped_column(String(40), nullable=False)
-    text: Mapped[str | None] = mapped_column(Text, nullable=True)
     text_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
     accepted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 

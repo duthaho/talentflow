@@ -14,13 +14,12 @@ from app.modules.candidates.infrastructure.pii_rotation import (
     rewrap_batch,
     rotate,
 )
-from app.modules.candidates.persistence import CandidateDataKey
+from app.modules.candidates.persistence import CandidateCase, CandidateDataKey
 from app.modules.organization.persistence import Tenant
 from app.shared.crypto.memory import InMemoryKeyService
 from app.shared.crypto.ports import KeyVersionRetired, PiiIntegrityError
 from app.shared.models import Base
 from app.workers import pii_keys, pii_rewrap
-from tests.integration.test_pii_expand_openbao import legacy
 
 
 @pytest.fixture
@@ -32,7 +31,9 @@ def graph(tmp_path, monkeypatch):
     with Session(engine) as s, s.begin():
         s.add(Tenant(id=tenant, name="Test", slug=tenant))
         s.flush()
-        case = legacy(s, tenant, "staff", "job")
+        case = str(uuid4())
+        s.add(CandidateCase(id=case, tenant_id=tenant, requisition_id="job", created_by="staff"))
+        s.flush()
         key = service.provision_tenant_keys(tenant) or service.generate_dek(tenant)
         s.add(
             CandidateDataKey(

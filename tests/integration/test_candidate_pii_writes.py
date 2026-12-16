@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 
 from app.api.idempotency import _complete
 from app.main import create_app
+from app.modules.candidates.application.consent import render_consent
 from app.modules.candidates.infrastructure.pii_vault import CandidatePiiVault
 from app.modules.candidates.persistence import CandidateCase, CandidateConsent, CandidateDataKey
 from app.shared.crypto.envelope import associated_data, open_value
@@ -57,7 +58,7 @@ def test_staff_ciphertext_idempotency_and_unchanged_replay(staff):
         )
         assert len(row.email_bidx) == 32 and len(row.name_tokens_bidx) == 2
         body = s.scalar(select(IdempotencyRecord))
-        assert body.subject_id == row.id and body.body == result.json()
+        assert body.subject_id == row.id and body.body is None
         assert (
             open_value(
                 body.body_enc,
@@ -154,19 +155,16 @@ def test_careers_consent_is_encrypted_and_crypto_failure_atomic(staff, tmp_path,
         assert consent.text_enc.startswith(b"v1:")
         key = s.get(CandidateDataKey, consent.candidate_case_id)
         raw = app.state.key_service.unwrap_deks(tenant["id"], [key.wrapped_dek])[0]
-        assert (
-            open_value(
-                consent.text_enc,
-                raw,
-                aad=associated_data(
-                    table="candidate_consents",
-                    column="text_enc",
-                    tenant_id=tenant["id"],
-                    row_id=consent.candidate_case_id,
-                ),
-            )
-            == consent.text
-        )
+        assert open_value(
+            consent.text_enc,
+            raw,
+            aad=associated_data(
+                table="candidate_consents",
+                column="text_enc",
+                tenant_id=tenant["id"],
+                row_id=consent.candidate_case_id,
+            ),
+        ) == render_consent(tenant["name"], None)
 
 
 def test_complete_rejects_nested_pii_without_subject(staff):

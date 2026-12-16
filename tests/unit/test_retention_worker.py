@@ -67,9 +67,6 @@ def test_retention_cycle_persists_purge_after_lock_transaction(monkeypatch) -> N
                         id="candidate",
                         tenant_id="tenant",
                         requisition_id="requisition",
-                        first_name="Avery",
-                        last_name="Nguyen",
-                        email="avery@example.test",
                         stage="rejected",
                         created_by="admin",
                         terminal_at=datetime.now(UTC) - timedelta(days=2),
@@ -94,5 +91,6 @@ def test_retention_cycle_persists_purge_after_lock_transaction(monkeypatch) -> N
             candidate = session.get(CandidateCase, "candidate")
             assert candidate is not None
             assert candidate.anonymized_at is not None
-            assert candidate.email is None
+            assert candidate.email_enc is None
+            assert "email" not in CandidateCase.__mapper__.attrs
         sessions.kw["bind"].dispose()

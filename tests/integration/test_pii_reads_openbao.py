@@ -69,12 +69,12 @@ def test_real_pg_contains_all_and_page_batch(graph, bao, monkeypatch):
                     id=str(uuid4()),
                     tenant_id=tenants[0],
                     requisition_id=job,
-                    first_name="Nguyen Van",
-                    last_name="An" if index == 0 else "Binh",
-                    email=f"case{index}@example.test",
                     stage="hired",
                     created_by=user,
-                )
+                ),
+                first_name="Nguyen Van",
+                last_name="An" if index == 0 else "Binh",
+                email=f"case{index}@example.test",
             )
     unwrap = Mock(wraps=api.unwrap_deks)
     monkeypatch.setattr(api, "unwrap_deks", unwrap)
@@ -187,7 +187,7 @@ def test_real_crypto_shred_rollback_live_keys_and_backup_boundary(real_api, grap
         s.commit()
     with Session(setup) as s:
         row = s.get(CandidateCase, case_id)
-        assert row.email_enc is row.email_bidx is row.first_name is None
+        assert row.email_enc is row.email_bidx is None
         assert row.name_tokens_bidx == []
         with pytest.raises(KeyDestroyed):
             CandidatePiiVault(s, api)._key(row)

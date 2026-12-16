@@ -95,13 +95,13 @@ class SqlAlchemyCandidateRepository:
                     id=candidate.id,
                     tenant_id=candidate.tenant_id,
                     requisition_id=candidate.requisition_id,
-                    first_name=first_name,
-                    last_name=last_name,
-                    email=email,
                     stage=candidate.stage.value,
                     version=candidate.version,
                     created_by=created_by,
-                )
+                ),
+                first_name=first_name,
+                last_name=last_name,
+                email=email,
             )
         except IntegrityError as error:
             constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)

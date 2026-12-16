@@ -156,8 +156,7 @@ def test_email_query_does_not_bypass_masking(created):
 def test_replay_uses_ciphertext_and_current_permission(created, monkeypatch):
     app, client, _, headers, body, case_id = created
     with app.state.session_factory.begin() as s:
-        row = s.get(CandidateCase, case_id)
-        row.first_name = row.last_name = row.email = "not the source"
+        assert not {"first_name", "last_name", "email"} & set(CandidateCase.__mapper__.attrs.keys())
         replay = s.scalar(select(IdempotencyRecord))
         replay.body = {"email": "not the source"}
     monkeypatch.setitem(
@@ -266,9 +265,7 @@ def test_crypto_shred_live_lookup_replay_search_and_reapply(created, monkeypatch
         )
     with app.state.session_factory() as s:
         row = s.get(CandidateCase, case_id)
-        assert (
-            row.email_enc is row.email_bidx is row.first_name is row.last_name is row.email is None
-        )
+        assert row.email_enc is row.email_bidx is None
         assert row.name_tokens_bidx == [] and s.get(CandidateDataKey, case_id) is None
         tombstone = s.scalar(select(IdempotencyRecord))
         assert tombstone.state == "shredded" and tombstone.fingerprint == ""
@@ -354,9 +351,8 @@ def test_interview_route_role_matrix(created, role, allowed):
         },
     )
     assert result.status_code == 201, result.text
-    with app.state.session_factory.begin() as s:
-        row = s.get(CandidateCase, case_id)
-        row.first_name = row.last_name = "wrong source"
+    with app.state.session_factory.begin():
+        assert not {"first_name", "last_name", "email"} & set(CandidateCase.__mapper__.attrs.keys())
     response = client.get(
         "/v1/interviews",
         headers=headers | {"X-Actor-Id": role},
@@ -458,14 +454,13 @@ def test_careers_reapply_gets_new_key_and_consent_after_purge(tmp_path):
             live = s.scalar(select(CandidateCase).where(CandidateCase.anonymized_at.is_(None)))
             assert live.id != first_id
             assert s.get(CandidateDataKey, live.id).wrapped_dek != old_wrap
-            assert (
-                s.get(CandidateConsent, first_id).text
-                is s.get(CandidateConsent, first_id).text_enc
-                is None
-            )
+            assert s.get(CandidateConsent, first_id).text_enc is None
             s.info["key_service"] = app.state.key_service
             consent = s.get(CandidateConsent, live.id)
-            assert CandidatePiiVault(s).open_consent(live, consent) == consent.text
+            assert (
+                CandidatePiiVault(s).open_consent(live, consent)
+                == client.get(f"/v1/public/tenants/{tenant['slug']}/consent").json()["text"]
+            )
 
 
 def test_guard_checks_both_verified_request_and_bound_session(created):
@@ -489,6 +484,7 @@ def test_unbackfilled_legacy_replay_never_falls_back_to_plaintext(created):
         row = s.scalar(select(IdempotencyRecord))
         row.subject_id = None
         row.body_enc = None
+        row.body = body  # Explicitly seed the pre-encryption replay format.
     with TestClient(app, raise_server_exceptions=False) as client:
         result = client.post(
             "/v1/candidate-cases", headers=headers | {"Idempotency-Key": "create"}, json=body

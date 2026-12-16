@@ -42,7 +42,7 @@ def test_expand_source_default_consent_nullable_and_downgrade_keeps_system_user(
     config = Config()
     config.set_main_option("script_location", "migrations")
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["d214a001"]
+    assert script.get_heads() == ["d216a001"]
     assert script.get_revision("d68a001").down_revision == "d211a002"
     assert script.get_revision("d211a002").down_revision == "d211a001"
     assert script.get_revision("d211a001").down_revision == "d210a001"
@@ -77,7 +77,8 @@ def test_expand_source_default_consent_nullable_and_downgrade_keeps_system_user(
                 "INSERT INTO webhook_endpoints (id,tenant_id,url,status,created_by,created_at,updated_at) VALUES ('existing-webhook','t','https://receiver.example/hook','enabled','admin',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"
             )
         )
-    command.upgrade(config, "head")
+    # This historical downgrade proof predates plaintext erasure.
+    command.upgrade(config, "d214a001")
     with engine.begin() as connection:
         assert connection.scalar(text("SELECT source FROM candidate_cases WHERE id='c'")) == "staff"
         connection.execute(
@@ -107,5 +108,6 @@ def test_expand_source_default_consent_nullable_and_downgrade_keeps_system_user(
             connection.scalar(text("SELECT created_by FROM candidate_cases WHERE id='c'"))
             == "system:careers"
         )
-    command.upgrade(config, "head")
+    # This historical downgrade proof predates plaintext erasure.
+    command.upgrade(config, "d214a001")
     engine.dispose()
