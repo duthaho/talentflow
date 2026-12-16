@@ -20,7 +20,9 @@ Rollback: redeploy release `1f32ac4` (68.3) against this same database. It reads
 ciphertext even when every legacy field is NULL. No database downgrade is
 required. Downgrading `d216a001` is intentionally a no-op: erased plaintext
 cannot be reconstructed. The historical release resumes dual writes, so stop
-its writers and rerun the NULL migration before returning to 68.4. Do not
+its writers before returning to 68.4. With the 68.4 migration files, run
+`uv run alembic downgrade d214a001` (the cleanup downgrade is a no-op), then
+`uv run alembic upgrade head` to repeat the NULL updates. Do not
 roll back to a plaintext-reading release. DUTH-217 owns column removal and its
 separate guard; leave those columns present until E2E stability is accepted.
 
