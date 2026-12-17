@@ -69,6 +69,8 @@ M2 intentionally does not execute this blocking maintenance itself.
 Record the contract and rewrite times in the deployment record. Inventory and
 expire all database backups, base backups and archived WAL taken before the
 contract under the retention policy, including replicas and off-site copies.
+Physical backups and WAL captured between the contract and the table rewrites
+may also retain dropped values; include those copies in the expiry inventory.
 Wait for the last retained plaintext-bearing copy to expire before asserting
 physical plaintext removal. Do not delete recovery material ad hoc to shorten
 this window. Candidate purge remains subject to DB backup/WAL retention; tenant
