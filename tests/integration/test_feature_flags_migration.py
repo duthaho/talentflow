@@ -10,7 +10,7 @@ def test_pause_table_expand_constraint_and_downgrade(tmp_path, monkeypatch):
     monkeypatch.setenv("MIGRATION_DATABASE_URL", url)
     config = Config()
     config.set_main_option("script_location", "migrations")
-    command.upgrade(config, "head")
+    command.upgrade(config, "d216a001")
     engine = create_engine(url)
     with engine.begin() as connection:
         connection.execute(
@@ -27,6 +27,6 @@ def test_pause_table_expand_constraint_and_downgrade(tmp_path, monkeypatch):
     command.downgrade(config, "d127a001")
     assert not inspect(engine).has_table("webhook_delivery_pauses")
     assert inspect(engine).has_table("webhook_deliveries")
-    command.upgrade(config, "head")
+    command.upgrade(config, "d216a001")
     assert inspect(engine).has_table("webhook_delivery_pauses")
     engine.dispose()

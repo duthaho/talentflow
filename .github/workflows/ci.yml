@@ -211,7 +211,14 @@ jobs:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: scripts/verify_database_bootstrap.sh
       - run: uv run alembic upgrade head
-      - run: uv run alembic downgrade -1
+      - name: Verify the contract refuses downgrade without changing revision
+        run: |
+          if uv run alembic downgrade -1 > downgrade.log 2>&1; then
+            echo 'Contract downgrade unexpectedly succeeded' >&2
+            exit 1
+          fi
+          grep -q 'd68a002 is irreversible' downgrade.log
+          uv run alembic current | grep -q 'd68a002 (head)'
       - run: uv run alembic upgrade head
       - run: uv run alembic current
       - name: Run required tenant RLS suite without skips

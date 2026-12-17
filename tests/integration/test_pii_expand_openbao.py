@@ -35,15 +35,18 @@ from tests.postgres import isolated_schema, migrate_schema
 bao = openbao_fixture
 
 pytestmark = pytest.mark.pii_openbao
+PII_SCHEMA_REVISION = "d214a001"
 
 
 @pytest.fixture
-def graph(bao):
+def graph(bao, request):
     if not os.environ.get("MIGRATION_DATABASE_URL", "").startswith("postgresql"):
         pytest.fail("pii_openbao requires disposable PostgreSQL role URLs")
     _, clients, _ = bao
     with isolated_schema(os.environ["DATABASE_URL"]) as (setup, runtime):
-        migrate_schema(setup)
+        # Historical rollout proofs start before the irreversible M2 boundary;
+        # current read/purge acceptance modules exercise head by default.
+        migrate_schema(setup, getattr(request.module, "PII_SCHEMA_REVISION", "head"))
         tenants = [str(uuid4()), str(uuid4())]
         user, job = str(uuid4()), str(uuid4())
         with Session(setup) as session, session.begin():

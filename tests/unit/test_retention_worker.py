@@ -65,6 +65,11 @@ def test_retention_cycle_persists_purge_after_lock_transaction(monkeypatch) -> N
                     ),
                     CandidateCase(
                         id="candidate",
+                        first_name_enc=b"sealed",
+                        last_name_enc=b"sealed",
+                        email_enc=b"sealed",
+                        email_bidx=b"index",
+                        name_tokens_bidx=[],
                         tenant_id="tenant",
                         requisition_id="requisition",
                         stage="rejected",

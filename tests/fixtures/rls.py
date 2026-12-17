@@ -33,6 +33,8 @@ def seed_tenant(session, tenant):
             first_name_enc=b"v1:synthetic-first",
             last_name_enc=b"v1:synthetic-last",
             email_enc=b"v1:synthetic-email",
+            email_bidx=sha256(f"{tenant}:email".encode()).digest(),
+            name_tokens_bidx=[sha256(f"{tenant}:name".encode()).digest()],
             source="staff",
             created_by=user,
         ),

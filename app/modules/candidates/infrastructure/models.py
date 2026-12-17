@@ -29,6 +29,12 @@ class CandidateCase(Base):
         UniqueConstraint("id", "tenant_id", name="uq_candidate_case_id_tenant"),
         UniqueConstraint("tenant_id", "email_bidx", name="uq_candidate_case_tenant_email_bidx"),
         Index("ix_candidate_cases_name_tokens_bidx", "name_tokens_bidx", postgresql_using="gin"),
+        CheckConstraint(
+            "anonymized_at IS NOT NULL OR (first_name_enc IS NOT NULL "
+            "AND last_name_enc IS NOT NULL AND email_enc IS NOT NULL "
+            "AND email_bidx IS NOT NULL AND name_tokens_bidx IS NOT NULL)",
+            name="ck_candidate_cases_pii_present",
+        ),
         CheckConstraint("source IN ('staff', 'careers')", name="ck_candidate_cases_source"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))

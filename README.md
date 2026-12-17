@@ -271,6 +271,9 @@ Candidate PII expand/dual-write rollout and resumable verification: [PII backfil
 
 PII KEK rotation, candidate/tenant crypto-shredding and backup limits: [key operations runbook](docs/runbooks/pii-key-operations.md).
 
+Plaintext column removal, live-row guard, physical cleanup and restore-only rollback:
+[PII contract runbook](docs/runbooks/pii-contract.md).
+
 ### Candidate ciphertext reads (DUTH-214)
 
 Candidate APIs and interview/onboarding/notification readers now use envelope

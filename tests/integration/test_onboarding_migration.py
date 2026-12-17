@@ -31,7 +31,7 @@ def test_expand_upgrade_and_disposable_downgrade():
                     "INSERT INTO tenants (id,name,slug,created_at) VALUES ('tenant','Keep','keep',now())"
                 )
             )
-        migrate("upgrade", "head")
+        migrate("upgrade", "d216a001")
         with engine.begin() as c:
             c.execute(text(f"SET LOCAL search_path TO {schema}"))
             assert c.scalar(text("SELECT name FROM tenants WHERE id='tenant'")) == "Keep"
@@ -45,7 +45,7 @@ def test_expand_upgrade_and_disposable_downgrade():
                 == 1
             )
         migrate("downgrade", "d65a001")
-        migrate("upgrade", "head")
+        migrate("upgrade", "d216a001")
     finally:
         with engine.begin() as c:
             c.execute(text(f"DROP SCHEMA {schema} CASCADE"))
