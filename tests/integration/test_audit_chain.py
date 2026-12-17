@@ -257,7 +257,7 @@ def test_upgrade_backfill_and_reversible_downgrade(database, monkeypatch):
                     "timestamp": datetime(2026, 1, 1, tzinfo=UTC),
                 },
             )
-    command.upgrade(config, "head")
+    command.upgrade(config, "d216a001")
     with sessionmaker(database)() as session:
         rows = list(session.scalars(select(AuditEvent).order_by(AuditEvent.seq)))
         assert [row.id for row in rows] == ["a", "m", "z"]
@@ -267,6 +267,6 @@ def test_upgrade_backfill_and_reversible_downgrade(database, monkeypatch):
     command.downgrade(config, "d64a001")
     assert "seq" not in {column["name"] for column in inspect(database).get_columns("audit_events")}
     assert not inspect(database).has_table("audit_chain_heads")
-    command.upgrade(config, "head")
+    command.upgrade(config, "d216a001")
     with sessionmaker(database)() as session:
         assert verify_tenant(session, "a") is None

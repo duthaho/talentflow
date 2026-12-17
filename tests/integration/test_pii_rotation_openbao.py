@@ -36,6 +36,7 @@ from tests.integration.test_pii_openbao import bao as disposable_bao
 bao = disposable_bao
 graph = postgres_graph
 pytestmark = pytest.mark.pii_openbao
+PII_SCHEMA_REVISION = "d214a001"
 
 
 def snapshot(row):

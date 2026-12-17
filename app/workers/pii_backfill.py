@@ -2,7 +2,7 @@
 
 import argparse
 
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select
 
 from app.modules.candidates.infrastructure.pii_backfill import backfill_batch, incomplete_cases
 from app.shared.crypto.factory import build_key_service
@@ -25,6 +25,13 @@ def main(argv=None):
     service = None
     try:
         with sessions() as session:
+            if "email" not in {
+                column["name"] for column in inspect(session.bind).get_columns("candidate_cases")
+            }:
+                print(
+                    "Backfill is retired after d68a002; restore a pre-contract backup to roll back"
+                )
+                return 2
             if args.verify:
                 count = session.scalar(
                     select(func.count()).select_from(incomplete_cases(args.tenant).subquery())

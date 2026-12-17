@@ -11,7 +11,7 @@ def test_expand_downgrade_and_original_purge_with_two_redeliveries(tmp_path, mon
     config = Config()
     config.set_main_option("script_location", "migrations")
     command.upgrade(config, "d126a001")
-    command.upgrade(config, "head")
+    command.upgrade(config, "d216a001")
     engine = create_engine(url)
     with engine.begin() as connection:
         connection.execute(text("PRAGMA foreign_keys=ON"))
@@ -57,6 +57,6 @@ def test_expand_downgrade_and_original_purge_with_two_redeliveries(tmp_path, mon
     command.downgrade(config, "d126a001")
     assert not inspect(engine).has_table("webhook_endpoints")
     assert inspect(engine).has_table("requisitions")
-    command.upgrade(config, "head")
+    command.upgrade(config, "d216a001")
     assert inspect(engine).has_table("webhook_delivery_attempts")
     engine.dispose()

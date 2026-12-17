@@ -1,5 +1,8 @@
 # Stop plaintext writes (DUTH-216 / rollout 68.4)
 
+This is the historical pre-contract procedure. After `d68a002`, follow the
+[contract runbook](pii-contract.md); downgrading through M2 is refused.
+
 This release removes `candidate_cases.first_name`, `last_name`, `email` and
 `candidate_consents.text` from the runtime ORM. Writers pass plaintext directly
 to the vault, which persists only ciphertext and blind indexes. Purge clears

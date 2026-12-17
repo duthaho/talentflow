@@ -31,6 +31,7 @@ bao = bao_fixture
 graph = graph_fixture
 real_api = api_fixture
 pytestmark = pytest.mark.pii_openbao
+PII_SCHEMA_REVISION = "d216a001"
 
 
 def migrate(setup, monkeypatch, revision, *, down=False):
@@ -43,6 +44,10 @@ def migrate(setup, monkeypatch, revision, *, down=False):
 def test_catalog_scan_staff_careers_and_negative_controls(real_api, graph):
     _, client, headers, body, _ = real_api
     setup, _, tenants, _, job = graph
+    with setup.connect() as c:
+        consent_count = c.scalar(
+            text("SELECT count(*) FROM candidate_consents WHERE text_enc IS NOT NULL")
+        )
     sentinels = ("SentinelFirstZqx", "SentinelLastZqx", "sentinel-zqx@example.test")
     staff = body | dict(zip(("first_name", "last_name", "email"), sentinels, strict=True))
     result = client.post(
@@ -84,13 +89,14 @@ def test_catalog_scan_staff_careers_and_negative_controls(real_api, graph):
             "onboarding_sagas",
         } <= tables
         assert (
-            c.scalar(
-                text(
-                    "SELECT count(*) FROM candidate_consents WHERE text IS NULL AND text_enc IS NOT NULL"
-                )
-            )
-            == 1
+            c.scalar(text("SELECT count(*) FROM candidate_consents WHERE text_enc IS NOT NULL"))
+            == consent_count + 1
         )
+        if "text" in {column["name"] for column in inspect(c).get_columns("candidate_consents")}:
+            assert (
+                c.scalar(text("SELECT count(*) FROM candidate_consents WHERE text IS NOT NULL"))
+                == 0
+            )
         # An unlisted table proves discovery is catalog-driven, across every
         # representation (including bytes that cannot be decoded as UTF-8).
         c.execute(
@@ -164,7 +170,7 @@ def test_null_only_migration_and_68_3_release_rollback(real_api, graph, monkeypa
             ),
             {"id": case_id},
         ).one()
-    migrate(setup, monkeypatch, "head")
+    migrate(setup, monkeypatch, "d216a001")
     assert before == {
         table: [
             (col["name"], str(col["type"]), col["nullable"], col["default"])
@@ -200,7 +206,7 @@ def test_null_only_migration_and_68_3_release_rollback(real_api, graph, monkeypa
         )
     # Down/up preserves erased values and ciphertext; it cannot fabricate PII.
     migrate(setup, monkeypatch, "d214a001", down=True)
-    migrate(setup, monkeypatch, "head")
+    migrate(setup, monkeypatch, "d216a001")
     # Execute the historical release, not a mock or the current mapper. Archive
     # locally so no branch switches or network access are required by the test.
     archive = tmp_path / "release.tar"
@@ -300,7 +306,7 @@ def test_cleanup_guard_refuses_incomplete_live_pii(
 ):
     setup, body, case_id = seed_cleanup_guard(real_api, graph, monkeypatch, missing)
     with pytest.raises(RuntimeError) as error:
-        migrate(setup, monkeypatch, "head")
+        migrate(setup, monkeypatch, "d216a001")
     # Exact count-only output: no PII, row IDs, or one-count-per-missing-field.
     assert str(error.value) == (
         "Cannot clear plaintext PII: incomplete live rows "
@@ -329,7 +335,7 @@ def test_cleanup_guard_allows_only_purged_incomplete_rows(real_api, graph, monke
         ("first_name_enc", "last_name_enc", "email_enc", "text_enc"),
         purged=True,
     )
-    migrate(setup, monkeypatch, "head")
+    migrate(setup, monkeypatch, "d216a001")
     with setup.connect() as connection:
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "d216a001"
         assert connection.execute(

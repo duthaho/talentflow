@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
 from app.modules.candidates.infrastructure.pii_backfill import CandidateCase, CandidateConsent
@@ -14,17 +14,14 @@ from app.shared.crypto.memory import InMemoryKeyService
 from app.shared.idempotency import IdempotencyRecord
 from app.shared.models import Base
 from app.workers import pii_backfill
+from tests.postgres import migrate_schema
 
 
 def test_cli_verify_run_resume_and_invalid_batch(tmp_path, monkeypatch, capsys):
     url = f"sqlite:///{tmp_path / 'backfill.db'}"
     monkeypatch.setenv("WORKER_DATABASE_URL", url)
     engine = create_engine(url)
-    Base.metadata.create_all(engine)
-    with engine.begin() as c:
-        for col in ("first_name", "last_name", "email"):
-            c.execute(text(f"ALTER TABLE candidate_cases ADD COLUMN {col} TEXT"))
-        c.execute(text("ALTER TABLE candidate_consents ADD COLUMN text TEXT"))
+    migrate_schema(engine, "d214a001")
     tenant, case = str(uuid4()), str(uuid4())
     with Session(engine) as s, s.begin():
         s.add(Tenant(id=tenant, name="Test", slug="test"))
@@ -89,4 +86,22 @@ def test_cli_verify_run_resume_and_invalid_batch(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit) as error:
         pii_backfill.main(["--batch-size", "0"])
     assert error.value.code == 2
+    engine.dispose()
+
+
+@pytest.mark.parametrize("args", [[], ["--verify"]])
+def test_retired_backfill_refuses_contracted_schema_before_key_access(
+    tmp_path, monkeypatch, capsys, args
+):
+    url = f"sqlite:///{tmp_path / 'contracted.db'}"
+    monkeypatch.setenv("WORKER_DATABASE_URL", url)
+    engine = create_engine(url)
+    Base.metadata.create_all(engine)
+
+    def no_key_access(*args):
+        raise AssertionError("Retired backfill must not load key credentials")
+
+    monkeypatch.setattr(pii_backfill, "build_key_service", no_key_access)
+    assert pii_backfill.main(args) == 2
+    assert "Backfill is retired after d68a002" in capsys.readouterr().out
     engine.dispose()

@@ -15,9 +15,10 @@ from app.modules.candidates.infrastructure.pii_rotation import (
     rotate,
 )
 from app.modules.candidates.persistence import CandidateCase, CandidateDataKey
+from app.modules.candidates.pii import CandidatePiiVault
 from app.modules.organization.persistence import Tenant
 from app.shared.crypto.memory import InMemoryKeyService
-from app.shared.crypto.ports import KeyVersionRetired, PiiIntegrityError
+from app.shared.crypto.ports import DataKey, KeyVersionRetired, PiiIntegrityError
 from app.shared.models import Base
 from app.workers import pii_keys, pii_rewrap
 
@@ -28,18 +29,24 @@ def graph(tmp_path, monkeypatch):
     Base.metadata.create_all(engine)
     service = InMemoryKeyService()
     tenant = str(uuid4())
+    service.provision_tenant_keys(tenant)
     with Session(engine) as s, s.begin():
         s.add(Tenant(id=tenant, name="Test", slug=tenant))
         s.flush()
         case = str(uuid4())
-        s.add(CandidateCase(id=case, tenant_id=tenant, requisition_id="job", created_by="staff"))
-        s.flush()
-        key = service.provision_tenant_keys(tenant) or service.generate_dek(tenant)
-        s.add(
-            CandidateDataKey(
-                candidate_case_id=case, tenant_id=tenant, wrapped_dek=key.wrapped, kek_version=1
-            )
+        CandidatePiiVault(s, service).add(
+            CandidateCase(
+                id=case,
+                tenant_id=tenant,
+                requisition_id="job",
+                created_by="staff",
+            ),
+            first_name="Synthetic",
+            last_name="Candidate",
+            email="synthetic@example.test",
         )
+        stored = s.get(CandidateDataKey, case)
+        key = DataKey(service.unwrap_deks(tenant, [stored.wrapped_dek])[0], stored.wrapped_dek)
     monkeypatch.setenv("DATABASE_URL", str(engine.url))
     monkeypatch.setenv("WORKER_DATABASE_URL", str(engine.url))
     yield engine, service, tenant, case, key

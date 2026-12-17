@@ -57,7 +57,7 @@ def test_postgres_migration_and_concurrent_publication(monkeypatch, publication_
                 "INSERT INTO requisitions (id, tenant_id, title, department, created_by, created_at) VALUES ('publication-job', 'publication-tenant', 'Engineer', 'Engineering', 'publication-admin', CURRENT_TIMESTAMP)"
             )
         )
-    command.upgrade(config, "head")
+    command.upgrade(config, "d216a001")
     with engine.connect() as connection:
         assert connection.execute(
             text("SELECT published, published_at FROM requisitions WHERE id='publication-job'")
@@ -107,4 +107,4 @@ def test_postgres_migration_and_concurrent_publication(monkeypatch, publication_
             connection.scalar(text("SELECT title FROM requisitions WHERE id='publication-job'"))
             == "Engineer"
         )
-    command.upgrade(config, "head")
+    command.upgrade(config, "d216a001")

@@ -32,7 +32,7 @@ def isolated_schema(runtime_url):
         admin.dispose()
 
 
-def migrate_schema(engine):
+def migrate_schema(engine, revision="head"):
     """Exercise the real migration chain with the schema owner's credentials."""
     import pytest
     from alembic import command
@@ -44,4 +44,4 @@ def migrate_schema(engine):
         environment.setenv(
             "MIGRATION_DATABASE_URL", engine.url.render_as_string(hide_password=False)
         )
-        command.upgrade(config, "head")
+        command.upgrade(config, revision)
