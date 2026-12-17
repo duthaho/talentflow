@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.main import create_app
 from app.modules.candidates.persistence import CandidateCase, CandidateDataKey
@@ -201,14 +201,24 @@ def test_batch_cache_cleared_on_uow_end(created, monkeypatch):
 @pytest.mark.parametrize("failure", ["key", "tag", "null"])
 def test_live_corruption_fails_closed(created, failure):
     app, client, _, headers, _, case_id = created
+    if failure == "null":
+        # Simulate damaged storage in this disposable SQLite DB. M2 rejects
+        # ordinary NULL writes; the reader must still fail closed if corruption
+        # exists beneath the constraint. Restore checking on the same connection.
+        with app.state.session_factory.kw["bind"].begin() as c:
+            c.exec_driver_sql("PRAGMA ignore_check_constraints=ON")
+            try:
+                c.execute(
+                    update(CandidateCase).where(CandidateCase.id == case_id).values(email_enc=None)
+                )
+            finally:
+                c.exec_driver_sql("PRAGMA ignore_check_constraints=OFF")
     with app.state.session_factory.begin() as s:
         row = s.get(CandidateCase, case_id)
         if failure == "key":
             s.delete(s.get(CandidateDataKey, case_id))
         elif failure == "tag":
             row.email_enc = row.email_enc[:-1] + bytes([row.email_enc[-1] ^ 1])
-        else:
-            row.email_enc = None
     with TestClient(app, raise_server_exceptions=False) as safe:
         response = safe.get(f"/v1/candidate-cases/{case_id}", headers=headers)
     assert response.status_code == 500
