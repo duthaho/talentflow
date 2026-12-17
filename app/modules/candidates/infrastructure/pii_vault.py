@@ -212,12 +212,14 @@ class CandidatePiiVault:
         cache[identity] = self.service.unwrap_deks(record.tenant_id, [stored.wrapped_dek])[0]
         return cache[identity]
 
-    def add(self, record):
+    def add(self, record, *, first_name, last_name, email):
         """All crypto precedes the first candidate flush; no plaintext fallback."""
         self._guard(record.tenant_id)
         generated = self.service.generate_dek(record.tenant_id)
         try:
-            self._write_fields(record, generated.plaintext)
+            self._write_fields(
+                record, generated.plaintext, first_name=first_name, last_name=last_name, email=email
+            )
             self.session.add(record)
             self.session.flush([record])
             insert = (
@@ -240,12 +242,13 @@ class CandidatePiiVault:
         finally:
             generated.plaintext[:] = b"\0" * len(generated.plaintext)
 
-    def _write_fields(self, record, key):
+    def _write_fields(self, record, key, *, first_name, last_name, email):
+        fields = dict(first_name=first_name, last_name=last_name, email=email)
         indexes = self.service.blind_index(
             record.tenant_id,
             [
-                email_input(record.email),
-                *(name_input(token) for token in name_tokens(record.first_name, record.last_name)),
+                email_input(email),
+                *(name_input(token) for token in name_tokens(first_name, last_name)),
             ],
         )
         for column in ("first_name", "last_name", "email"):
@@ -253,7 +256,7 @@ class CandidatePiiVault:
                 record,
                 column + "_enc",
                 self._seal(
-                    getattr(record, column),
+                    fields[column],
                     key,
                     "candidate_cases",
                     column + "_enc",
@@ -264,15 +267,21 @@ class CandidatePiiVault:
         record.email_bidx, record.name_tokens_bidx = indexes[0], indexes[1:]
 
     def backfill(self, record):
-        self._write_fields(record, self._key(record, create=True))
+        self._write_fields(
+            record,
+            self._key(record, create=True),
+            first_name=record.first_name,
+            last_name=record.last_name,
+            email=record.email,
+        )
 
-    def consent(self, consent):
+    def consent(self, consent, *, text):
         record = self.lock_case(consent.tenant_id, consent.candidate_case_id)
         if record is None or record.anonymized_at is not None:
             raise KeyDestroyed() from None
-        if consent.text is not None:
+        if text is not None:
             consent.text_enc = self._seal(
-                consent.text,
+                text,
                 self._key(record, create=True),
                 "candidate_consents",
                 "text_enc",

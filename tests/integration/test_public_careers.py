@@ -431,7 +431,10 @@ def test_retention_clears_only_consent_text(careers):
         )
         assert repo.purge_due(tenant_id=tenant["id"], now=datetime.now(UTC)) == [record.id]
         session.commit()
-        assert before.text is None and (before.version, before.accepted_at) == (version, accepted)
+        assert before.text_enc is None and (before.version, before.accepted_at) == (
+            version,
+            accepted,
+        )
         assert repo.purge_due(tenant_id=tenant["id"], now=datetime.now(UTC)) == []
 
 

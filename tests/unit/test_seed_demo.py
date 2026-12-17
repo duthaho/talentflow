@@ -6,16 +6,19 @@ from scripts import seed_demo
 
 
 def test_seed_database_publishes_two_requisitions_idempotently(tmp_path, monkeypatch) -> None:
+    from alembic import command
+    from alembic.config import Config
     from sqlalchemy import create_engine, select
     from sqlalchemy.orm import Session
 
-    from app.shared.database import Base
     from app.shared.models import Requisition
 
     url = f"sqlite:///{tmp_path / 'seed.db'}"
     monkeypatch.setenv("MIGRATION_DATABASE_URL", url)
     engine = create_engine(url)
-    Base.metadata.create_all(engine)
+    config = Config()
+    config.set_main_option("script_location", "migrations")
+    command.upgrade(config, "head")
     seed_demo.seed_database()
     with Session(engine) as session:
         first = session.scalars(select(Requisition).order_by(Requisition.id)).all()

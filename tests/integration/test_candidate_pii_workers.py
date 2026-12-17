@@ -27,8 +27,7 @@ def worker(created):
     sessions.configure(info={"key_service": app.state.key_service})
     with sessions.begin() as s:
         s.get(User, headers["X-Actor-Id"]).email = "staff@example.test"
-        row = s.get(CandidateCase, case_id)
-        row.first_name = row.last_name = row.email = "wrong plaintext source"
+        assert not {"first_name", "last_name", "email"} & set(CandidateCase.__mapper__.attrs.keys())
         delivery = NotificationDelivery(
             tenant_id=tenant["id"],
             recipient_id=headers["X-Actor-Id"],

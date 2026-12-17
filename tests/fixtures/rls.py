@@ -30,9 +30,9 @@ def seed_tenant(session, tenant):
         ),
         "candidate_cases": dict(
             requisition_id=ids["requisitions"],
-            first_name="Test",
-            last_name="Candidate",
-            email=f"{case}@example.test",
+            first_name_enc=b"v1:synthetic-first",
+            last_name_enc=b"v1:synthetic-last",
+            email_enc=b"v1:synthetic-email",
             source="staff",
             created_by=user,
         ),
@@ -76,7 +76,7 @@ def seed_tenant(session, tenant):
             candidate_case_id=case, wrapped_dek="vault:v1:c3ludGhldGlj", kek_version=1
         ),
         "candidate_consents": dict(
-            candidate_case_id=case, version="v1", text="Synthetic", accepted_at=now
+            candidate_case_id=case, version="v1", text_enc=b"v1:synthetic-consent", accepted_at=now
         ),
         "candidate_legal_holds": dict(candidate_case_id=case, reason="Synthetic", created_by=user),
         "retention_policies": dict(retention_days=365),

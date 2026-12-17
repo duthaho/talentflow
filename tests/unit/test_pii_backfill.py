@@ -4,10 +4,11 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import Session
 
-from app.modules.candidates.persistence import CandidateCase, CandidateConsent, CandidateDataKey
+from app.modules.candidates.infrastructure.pii_backfill import CandidateCase, CandidateConsent
+from app.modules.candidates.persistence import CandidateDataKey
 from app.modules.organization.persistence import Requisition, Tenant, User
 from app.shared.crypto.memory import InMemoryKeyService
 from app.shared.idempotency import IdempotencyRecord
@@ -20,6 +21,10 @@ def test_cli_verify_run_resume_and_invalid_batch(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("WORKER_DATABASE_URL", url)
     engine = create_engine(url)
     Base.metadata.create_all(engine)
+    with engine.begin() as c:
+        for col in ("first_name", "last_name", "email"):
+            c.execute(text(f"ALTER TABLE candidate_cases ADD COLUMN {col} TEXT"))
+        c.execute(text("ALTER TABLE candidate_consents ADD COLUMN text TEXT"))
     tenant, case = str(uuid4()), str(uuid4())
     with Session(engine) as s, s.begin():
         s.add(Tenant(id=tenant, name="Test", slug="test"))

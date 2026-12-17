@@ -15,6 +15,7 @@ from test_onboarding_services import services as services
 from app.modules.candidates.persistence import CandidateCase
 from app.modules.onboarding.application.run_due import DueStepRunner
 from app.modules.onboarding.domain.policy import AttemptTimeout, TransientStepError
+from app.modules.onboarding.infrastructure.candidates import SqlCandidatesReader
 from app.modules.onboarding.infrastructure.consumer import OnboardingConsumer
 from app.modules.onboarding.infrastructure.models import Saga, Step
 
@@ -131,7 +132,8 @@ def test_real_ambiguous_effect_cleanup(process, services, api, step, ending):
 def test_real_directory_conflict_cleanup_preserves_foreign_account(process, services):
     with process[0]() as session:
         saga = session.scalar(select(Saga))
-        candidate = session.get(CandidateCase, saga.candidate_case_id)
+        candidate = SqlCandidatesReader(session).snapshot(saga.tenant_id, saga.candidate_case_id)
+        assert candidate is not None
         person = {
             "tenant_id": saga.tenant_id,
             "first_name": candidate.first_name,

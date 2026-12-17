@@ -128,7 +128,6 @@ class SqlAlchemyRetentionRepository:
                 self._session.delete(attachment)
             consent = self._session.get(CandidateConsent, record.id)
             if consent is not None:
-                consent.text = None
                 consent.text_enc = None
             self._session.execute(
                 delete(CandidateDataKey).where(
@@ -149,9 +148,6 @@ class SqlAlchemyRetentionRepository:
             record.first_name_enc = record.last_name_enc = record.email_enc = None
             record.email_bidx = None
             record.name_tokens_bidx = []
-            record.first_name = None
-            record.last_name = None
-            record.email = None
             record.anonymized_at = now
             cached = self._session.info.get("pii_deks", {}).pop((tenant_id, record.id), None)
             if cached is not None:

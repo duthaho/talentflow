@@ -58,15 +58,14 @@ class SqlAlchemyApplicationRepository:
             id=candidate.id,
             tenant_id=candidate.tenant_id,
             requisition_id=candidate.requisition_id,
-            first_name=fields["first_name"],
-            last_name=fields["last_name"],
-            email=fields["email"],
             stage="applied",
             source="careers",
             created_by=SYSTEM_ACTOR,
         )
         try:
-            CandidatePiiVault(self.session).add(record)
+            CandidatePiiVault(self.session).add(
+                record, **{key: fields[key] for key in ("first_name", "last_name", "email")}
+            )
         except IntegrityError as error:
             # Only the known unique constraint is an anti-enumeration race.
             constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
@@ -98,10 +97,9 @@ class SqlAlchemyApplicationRepository:
             candidate_case_id=candidate.id,
             tenant_id=candidate.tenant_id,
             version=VERSION,
-            text=text,
             accepted_at=accepted_at,
         )
-        CandidatePiiVault(self.session).consent(consent)
+        CandidatePiiVault(self.session).consent(consent, text=text)
         self.session.add(consent)
         SqlAlchemyAuditRecorder(self.session).candidate_created(
             candidate=candidate,
