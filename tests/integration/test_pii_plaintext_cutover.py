@@ -236,3 +236,113 @@ def test_null_only_migration_and_68_3_release_rollback(real_api, graph, monkeypa
         timeout=90,
     )
     assert completed.returncode == 0, completed.stderr
+
+
+def seed_cleanup_guard(real_api, graph, monkeypatch, missing, *, purged=False):
+    app, _, headers, body, case_id = real_api
+    setup = graph[0]
+    migrate(setup, monkeypatch, "d214a001", down=True)
+    with Session(setup) as session, session.begin():
+        consent = CandidateConsent(
+            candidate_case_id=case_id,
+            tenant_id=headers["X-Tenant-Id"],
+            version="careers-v1",
+            accepted_at=datetime.now(UTC),
+        )
+        CandidatePiiVault(session, app.state.key_service).consent(
+            consent, text="GuardConsentSentinel"
+        )
+        session.add(consent)
+    with setup.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE candidate_cases SET first_name=:first_name,last_name=:last_name,email=:email WHERE id=:id"
+            ),
+            body | {"id": case_id},
+        )
+        connection.execute(
+            text(
+                "UPDATE candidate_consents SET text='GuardConsentSentinel' WHERE candidate_case_id=:id"
+            ),
+            {"id": case_id},
+        )
+        for column in missing:
+            assert column in {"first_name_enc", "last_name_enc", "email_enc", "text_enc"}
+            table, identity = (
+                ("candidate_consents", "candidate_case_id")
+                if column == "text_enc"
+                else ("candidate_cases", "id")
+            )
+            connection.execute(
+                text(f"UPDATE {table} SET {column}=NULL WHERE {identity}=:id"),
+                {"id": case_id},
+            )
+        if purged:
+            connection.execute(
+                text("UPDATE candidate_cases SET anonymized_at=:now WHERE id=:id"),
+                {"now": datetime.now(UTC), "id": case_id},
+            )
+    return setup, body, case_id
+
+
+@pytest.mark.parametrize(
+    ("missing", "cases", "consents"),
+    [
+        (("first_name_enc",), 1, 0),
+        (("last_name_enc",), 1, 0),
+        (("email_enc",), 1, 0),
+        (("text_enc",), 0, 1),
+        (("first_name_enc", "last_name_enc", "email_enc", "text_enc"), 1, 1),
+    ],
+)
+def test_cleanup_guard_refuses_incomplete_live_pii(
+    real_api, graph, monkeypatch, missing, cases, consents
+):
+    setup, body, case_id = seed_cleanup_guard(real_api, graph, monkeypatch, missing)
+    with pytest.raises(RuntimeError) as error:
+        migrate(setup, monkeypatch, "head")
+    # Exact count-only output: no PII, row IDs, or one-count-per-missing-field.
+    assert str(error.value) == (
+        "Cannot clear plaintext PII: incomplete live rows "
+        f"(candidate_cases={cases}, candidate_consents={consents})"
+    )
+    with setup.connect() as connection:
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "d214a001"
+        assert connection.execute(
+            text("SELECT first_name,last_name,email FROM candidate_cases WHERE id=:id"),
+            {"id": case_id},
+        ).one() == (body["first_name"], body["last_name"], body["email"])
+        assert (
+            connection.scalar(
+                text("SELECT text FROM candidate_consents WHERE candidate_case_id=:id"),
+                {"id": case_id},
+            )
+            == "GuardConsentSentinel"
+        )
+
+
+def test_cleanup_guard_allows_only_purged_incomplete_rows(real_api, graph, monkeypatch):
+    setup, _, case_id = seed_cleanup_guard(
+        real_api,
+        graph,
+        monkeypatch,
+        ("first_name_enc", "last_name_enc", "email_enc", "text_enc"),
+        purged=True,
+    )
+    migrate(setup, monkeypatch, "head")
+    with setup.connect() as connection:
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "d216a001"
+        assert connection.execute(
+            text("SELECT first_name,last_name,email FROM candidate_cases WHERE id=:id"),
+            {"id": case_id},
+        ).one() == (None, None, None)
+        assert connection.execute(
+            text("SELECT text,text_enc FROM candidate_consents WHERE candidate_case_id=:id"),
+            {"id": case_id},
+        ).one() == (None, None)
+        assert (
+            connection.scalar(
+                text("SELECT anonymized_at FROM candidate_cases WHERE id=:id"), {"id": case_id}
+            )
+            is not None
+        )

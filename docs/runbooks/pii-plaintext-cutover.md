@@ -10,6 +10,11 @@ Before upgrading, finish the backfill with the preceding release and run
 `uv run python -m app.workers.pii_backfill --verify` (zero incomplete cases).
 Stop all earlier writers, including API, careers and seed processes, and deploy
 the new writers. Run `uv run alembic upgrade head` as the migrator.
+Before clearing anything, `d216a001` refuses to run if a live case still has
+plaintext without the corresponding ciphertext, including consent text joined
+to its live case. The error reports only row counts for cases and consents,
+never PII or row IDs. Finish the backfill, verify it again and retry the upgrade.
+Already-purged cases (`anonymized_at IS NOT NULL`) do not block cleanup.
 `d216a001` sets the four legacy fields and already-encrypted candidate
 idempotency plaintext bodies to NULL; no columns, constraints,
 keys, ciphertext or indexes are dropped or rewritten. The rollout-only legacy
