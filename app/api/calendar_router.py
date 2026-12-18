@@ -12,6 +12,7 @@ from app.api.schemas import (
 from app.modules.calendar.application.calendar_subscription import (
     CalendarScope,
     CalendarSubscriptionForbiddenError,
+    CalendarSubscriptionLimitError,
     CalendarSubscriptionNotFoundError,
     CalendarSubscriptionService,
 )
@@ -30,6 +31,7 @@ def _service(session: SessionDep, request: Request) -> CalendarSubscriptionServi
     return CalendarSubscriptionService(
         SqlAlchemyCalendarRepository(session),
         lifetime_days=settings.calendar_subscription_lifetime_days,
+        max_active_links=settings.calendar_max_active_links_per_interviewer,
     )
 
 
@@ -60,6 +62,11 @@ def create_calendar_subscription(
     except CalendarSubscriptionNotFoundError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Interviewer not found"
+        ) from error
+    except CalendarSubscriptionLimitError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Active calendar subscription limit reached",
         ) from error
     response.headers["Cache-Control"] = "private, no-store"
     return CalendarSubscriptionResponse(

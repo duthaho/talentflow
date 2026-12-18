@@ -29,7 +29,7 @@ class CalendarScope(StrEnum):
 
 
 class CalendarRepository(Protocol):
-    def interviewer_exists(self, *, tenant_id: str, interviewer_id: str) -> bool: ...
+    def lock_interviewer(self, *, tenant_id: str, interviewer_id: str) -> bool: ...
     def add(self, subscription: CalendarSubscription) -> None: ...
     def get_owned(
         self, *, subscription_id: str, tenant_id: str, interviewer_id: str | None
@@ -64,10 +64,17 @@ class CalendarSubscriptionForbiddenError(PermissionError):
     pass
 
 
+class CalendarSubscriptionLimitError(ValueError):
+    pass
+
+
 class CalendarSubscriptionService:
-    def __init__(self, repository: CalendarRepository, *, lifetime_days: int) -> None:
+    def __init__(
+        self, repository: CalendarRepository, *, lifetime_days: int, max_active_links: int = 10
+    ) -> None:
         self._repository = repository
         self._lifetime_days = lifetime_days
+        self._max_active_links = max_active_links
 
     def create(
         self,
@@ -78,9 +85,16 @@ class CalendarSubscriptionService:
         scope: CalendarScope,
     ) -> tuple[CalendarSubscription, str]:
         target_id = self._target_id(interviewer_id=interviewer_id, actor_id=actor_id, scope=scope)
-        if not self._repository.interviewer_exists(tenant_id=tenant_id, interviewer_id=target_id):
+        if not self._repository.lock_interviewer(tenant_id=tenant_id, interviewer_id=target_id):
             raise CalendarSubscriptionNotFoundError(target_id)
         now = datetime.now(UTC)
+        if (
+            len(
+                self._repository.list_active(tenant_id=tenant_id, interviewer_id=target_id, now=now)
+            )
+            >= self._max_active_links
+        ):
+            raise CalendarSubscriptionLimitError("Active calendar subscription limit reached")
         token = token_urlsafe(32)
         subscription = CalendarSubscription(
             id=token_urlsafe(18),

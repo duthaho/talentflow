@@ -25,14 +25,18 @@ class SqlAlchemyCalendarRepository:
         row = self.get_active_by_token_hash(token_hash=token_hash, now=datetime.now(UTC))
         return row.tenant_id if row else None
 
-    def interviewer_exists(self, *, tenant_id: str, interviewer_id: str) -> bool:
+    def lock_interviewer(self, *, tenant_id: str, interviewer_id: str) -> bool:
+        # Serialize creators even when this interviewer has no subscriptions yet.
+        # The lock lives through the count, insert and audit until commit/rollback.
         return (
             self._session.scalar(
-                select(Membership.user_id).where(
+                select(Membership.user_id)
+                .where(
                     Membership.tenant_id == tenant_id,
                     Membership.user_id == interviewer_id,
                     Membership.role == "interviewer",
                 )
+                .with_for_update()
             )
             is not None
         )
@@ -87,7 +91,14 @@ class SqlAlchemyCalendarRepository:
 
     def get_active_by_token_hash(self, *, token_hash: str, now) -> CalendarSubscription | None:
         row = self._session.scalar(
-            select(CalendarSubscriptionRecord).where(
+            select(CalendarSubscriptionRecord)
+            .join(
+                Membership,
+                (Membership.tenant_id == CalendarSubscriptionRecord.tenant_id)
+                & (Membership.user_id == CalendarSubscriptionRecord.interviewer_id)
+                & (Membership.role == "interviewer"),
+            )
+            .where(
                 CalendarSubscriptionRecord.token_hash == token_hash,
                 CalendarSubscriptionRecord.revoked_at.is_(None),
                 CalendarSubscriptionRecord.expires_at > now,

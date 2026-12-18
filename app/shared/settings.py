@@ -72,6 +72,8 @@ class Settings(BaseSettings):
     attachment_clamav_host: str = ""
     attachment_clamav_port: int = 3310
     calendar_subscription_lifetime_days: int = 90
+    calendar_max_active_links_per_interviewer: int = Field(default=10, ge=1)
+    calendar_subscription_retention_days: int = Field(default=30, ge=1)
     calendar_interview_duration_minutes: int = 60
     calendar_public_base_url: str = ""
     retention_worker_batch_size: int = 100
