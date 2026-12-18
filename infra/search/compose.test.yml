@@ -1,0 +1,36 @@
+# Dedicated network and volumes; no fixed application-stack subnet.
+services:
+  postgres:
+    extends:
+      file: ../../docker-compose.yml
+      service: postgres
+  db-bootstrap:
+    extends:
+      file: ../../docker-compose.yml
+      service: db-bootstrap
+  rabbitmq:
+    extends:
+      file: ../../docker-compose.yml
+      service: rabbitmq
+    healthcheck:
+      test: ["CMD", "gosu", "rabbitmq", "rabbitmq-diagnostics", "-q", "ping"]
+  opensearch:
+    extends:
+      file: ../../docker-compose.yml
+      service: opensearch
+  openbao:
+    extends:
+      file: ../../docker-compose.yml
+      service: openbao
+  openbao-init:
+    extends:
+      file: ../../docker-compose.yml
+      service: openbao-init
+volumes:
+  postgres_data:
+  rabbitmq_data:
+  opensearch_data:
+  openbao_data:
+  openbao_audit:
+  openbao_init:
+  openbao_credentials:
