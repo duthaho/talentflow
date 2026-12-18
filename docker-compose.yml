@@ -46,6 +46,54 @@ x-runtime-environment: &runtime_environment
   OTEL_METRIC_EXPORT_INTERVAL: 5000
 
 services:
+  opensearch:
+    image: opensearchproject/opensearch:3.10.1
+    environment:
+      discovery.type: single-node
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      http.cors.enabled: "false"
+    ports:
+      - "127.0.0.1:${OPENSEARCH_PORT:-9200}:9200"
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=3s'"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  search-worker:
+    build: .
+    entrypoint: ["python", "-m", "app.workers.search"]
+    command: []
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+psycopg://talentflow_app:${POSTGRES_APP_PASSWORD:-dev-app-password}@postgres:5432/talentflow
+      OPENSEARCH_URL: http://opensearch:9200
+      RABBITMQ_URL: amqp://talentflow:talentflow@rabbitmq:5672/%2Ftalentflow
+      OTEL_SERVICE_NAME: talentflow-search-worker
+      OTEL_EXPORTER_OTLP_ENDPOINT: otel-collector:4317
+      OTEL_EXPORTER_OTLP_INSECURE: "true"
+      WORKER_POLL_SECONDS: 0.1
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      opensearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8006/health/ready', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    stop_grace_period: 35s
+    ulimits:
+      core: 0
+
   openbao:
     image: openbao/openbao:2.4.1@sha256:597f62847dd382382056a1d6704d50465908c2040038c4611832a23269a67112
     command: ["server", "-config=/openbao/config/bao.hcl"]
@@ -583,6 +631,7 @@ services:
         condition: service_healthy
 
 volumes:
+  opensearch_data:
   openbao_data:
   openbao_audit:
   openbao_init:
