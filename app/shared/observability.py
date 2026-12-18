@@ -156,6 +156,7 @@ class SearchQueryRedactionFilter(logging.Filter):
         if isinstance(record.args, tuple) and len(record.args) == 5:
             client, method, target, version, status = record.args
             if isinstance(target, str):
+                target = _CALENDAR_FEED_PATH_PATTERN.sub("/v1/calendar-feeds/{token}.ics", target)
                 record.args = (client, method, _redact_search_query(target), version, status)
         return True
 
