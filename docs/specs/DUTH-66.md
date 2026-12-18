@@ -16,7 +16,7 @@ So the issue's "full-text over name, skills and notes" cannot be built as writte
 ## Decisions (requester, 2026-12-18, "OK all" on Q1–Q5)
 
 - **D1 Indexed text.** OpenSearch full-text covers requisition title and department (accent-insensitive, typo-tolerant). The mapping reserves a `skills` field, left empty until DUTH-72 fills it. Feedback comments are not indexed. No new "notes" feature.
-- **D2 Name search stays in Postgres.** One endpoint, `GET /v1/candidate-search`. Name and email terms resolve through the existing blind indexes; other terms and all facets go to OpenSearch; the server combines them by candidate ID. The index holds no PII and no blind-index material.
+- **D2 Name search stays in Postgres.** One endpoint, `GET /v1/candidate-search`. Name and email terms resolve through the existing blind indexes; other terms and all facets go to OpenSearch; the server intersects them by candidate ID. Because `q` is one string, the intersection is applied per word: every word must match the candidate's name or the requisition text (see "How `q` is applied"). The index holds no PII and no blind-index material.
 - **D3 Access.** The same roles that can list candidates (`tenant:read`). Email masked without `candidate:pii:read`. Interviewers get `403`. No new permission.
 - **D4 Runtime.** OpenSearch runs in the default `docker compose up` with a capped heap (512 MB). If it is down, the search endpoint returns `503` problem+json; everything else keeps working.
 - **D5 UI.** A new global search box in the app header with a results page and facet filters. The DUTH-122 interview-picker search is unchanged.
@@ -73,11 +73,20 @@ Auth: `tenant:read` (`require("tenant:read")`). Response `Cache-Control: private
 How `q` is applied:
 
 1. If `q` contains `@`, it is an email query. Without `candidate:pii:read` → `403` (same rule as today's `q`). With it, the blind index resolves the matching case ID (0 or 1).
-2. Otherwise `q` is parsed into name tokens (`parse_candidate_query`). The blind index resolves the cases whose name contains **all** tokens (same semantics as today).
-3. OpenSearch runs one query: a mandatory tenant filter, the facet filters, and `should` = [full-text match of `q` on `requisition_title`, `requisition_department`, `skills`; `ids` match on the case IDs from step 1/2 (boosted)], `minimum_should_match: 1`. Without `q`, it is a filtered browse sorted by `created_at desc`.
+2. Otherwise `q` is split into words with the same normalization as `name_tokens` (`parse_candidate_query`). For **each word**, the blind index resolves the set of cases whose name contains that word.
+3. OpenSearch runs one query: a mandatory tenant filter, the facet filters, and one `must` clause **per word**. Each clause is satisfied when the word matches the candidate's name (an `ids` match on that word's set from step 2, boosted) **or** matches `requisition_title`, `requisition_department` or `skills` (full text, fuzzy, folded). For an email query the single clause is the `ids` match from step 1. Without `q`, it is a filtered browse sorted by `created_at desc`.
+
+So every word has to match something, and words can match different fields:
+
+| `q` | Result |
+|---|---|
+| `Nguyen` | Candidates with the name word "Nguyen", plus candidates on a requisition whose title or department contains "Nguyen" (none in practice). |
+| `Nguyen backend` | Candidates named Nguyen **on** a "Backend …" requisition. Not every backend candidate, and not every Nguyen. |
+| `backend engneer` | Candidates on "Backend Engineer" requisitions (typo tolerated). |
+| `Nguyen Ha` | Candidates whose name contains both words: the same set `GET /v1/candidate-cases?q=Nguyen Ha` returns, plus any candidate where one word matches the name and the other matches requisition text. |
 4. The page of IDs is hydrated from Postgres under the caller's tenant context (RLS) through the existing candidate presenter, which decrypts names and masks email per `candidate:pii:read`. IDs that are missing or anonymized in Postgres are dropped from the page (and counted in `talentflow_search_stale_hits_total`).
 
-The blind-index step caps its ID set at 1,000. If the cap is hit, the response sets `name_match_truncated: true`.
+The blind-index step caps each word's ID set at 1,000. If any cap is hit, the response sets `name_match_truncated: true`.
 
 Response `200`:
 
@@ -127,7 +136,6 @@ One document per candidate case, `_id` = `candidate_case_id`.
 | `source` | keyword | case |
 | `offer_status` | keyword (`none` if no offer) | latest offer |
 | `latest_recommendation` | keyword, nullable | latest submitted feedback |
-| `interview_count` | integer | interviews |
 | `skills` | text + keyword, empty | reserved for DUTH-72 |
 | `created_at`, `terminal_at` | date | case |
 | `projected_at` | date | projector clock |
@@ -165,10 +173,10 @@ On first start, if the `candidates` alias does not exist, the worker runs the sa
 
 - AC1 (tenant isolation): Given tenants A and B each with candidates on a requisition titled "Backend Engineer" and a candidate named "Nguyen", when a tenant-A recruiter searches `q=backend` and `q=Nguyen` with no filters, then every item and every facet count comes from tenant A only, and a tenant-A ID filter for a tenant-B requisition returns zero hits. The test runs against a real OpenSearch. A unit test proves the query builder adds the tenant filter for every call, and the API accepts no tenant parameter.
 - AC2 (PII boundary): Given seeded candidates with names, emails and consents, when the projection and a rebuild have run, then no document in any `candidates-v*` index contains a name token, email, consent text or blind index, and the mapping has no field outside the indexed-fields table.
-- AC3 (search behaviour): Given seeded data, when a recruiter searches `q=backend engneer` (typo) or `q=platfórm` (accent), then candidates on "Backend Engineer" / "Platform" requisitions are returned. When they search an exact email they get that one candidate with the full email; a hiring manager doing the same gets `403`. Name-word search returns the same candidates as `GET /v1/candidate-cases?q=`. Facet counts follow multi-select semantics. An interviewer gets `403`; `recommendation` without `interview:manage` gets `403`.
+- AC3 (search behaviour): Given seeded data, when a recruiter searches `q=backend engneer` (typo) or `q=platfórm` (accent), then candidates on "Backend Engineer" / "Platform" requisitions are returned. When they search an exact email they get that one candidate with the full email; a hiring manager doing the same gets `403`. A name-only query includes every candidate that `GET /v1/candidate-cases?q=` returns for the same term. Given a tenant with "Ha Nguyen" on a "Backend Engineer" requisition, "Lan Nguyen" on a "Designer" requisition and "Minh Tran" on a "Backend Engineer" requisition, when a recruiter searches `q=Nguyen backend`, then only Ha Nguyen is returned; `q=Nguyen` returns Ha and Lan; `q=backend` returns Ha and Minh. Facet counts follow multi-select semantics. An interviewer gets `403`; `recommendation` without `interview:manage` gets `403`.
 - AC4 (zero-downtime rebuild): Given a populated index and a client searching continuously, when the rebuild command runs while new candidates are created and moved between stages, then no search request fails or returns an empty result set because of the rebuild, the alias points to the new index afterwards, and every change committed during the rebuild is visible in the new index.
 - AC5 (projection freshness and erasure): Given the stack is running, when a candidate is created, changes stage, gets an interview, feedback or an offer decision, then the search result reflects it (p95 lag under 5 s on the seeded local stack). When the retention purge erases a case, then `candidate_case.erased.v1` is published, the document is deleted, and the case no longer appears in search.
-- AC6 (fail closed): Given OpenSearch is stopped, when a client calls `/v1/candidate-search`, then it gets `503` problem+json `search-unavailable`, while `/v1/candidate-cases`, requisitions and reports still return `200` and API readiness is unchanged. Events queue up and are applied after OpenSearch returns.
+- AC6 (fail closed and flag off): Given OpenSearch is stopped, when a client calls `/v1/candidate-search`, then it gets `503` problem+json `search-unavailable`, while `/v1/candidate-cases`, requisitions and reports still return `200` and API readiness is unchanged. Events queue up and are applied after OpenSearch returns. Given `release.search.candidates` is off for tenant A and on for tenant B, when a recruiter of each tenant calls `/v1/candidate-search`, then tenant A gets `404` problem+json and tenant B gets `200`, and tenant A's header shows no search box.
 - AC7 (lag metric): The `talentflow_search_projection_lag_seconds` histogram, the `search.events` depth and the search consumer outcomes are on the messaging dashboard, scraped from the worker's `/metrics`.
 - AC8 (web): Given a user with `tenant:read`, the app header shows a search box (hidden for interviewers and when the flag is off). Submitting it opens a results page with facet filters and cursor paging; each result links to the candidate detail. The search term is never written into the page URL or browser history (facet filters may be). Covered by component tests and a Playwright test.
 - AC9 (docs and gates): ADR 018 (search read projection) and a runbook (rebuild, rollback to the previous index, OpenSearch down, DLQ replay) are merged; AsyncAPI marks `candidate_case.erased.v1` active and documents the search consumer; README's pattern table is updated. `ruff format --check`, `ruff check`, architecture tests, `pytest` with coverage ≥ 85%, the web build and Playwright E2E pass.
@@ -207,3 +215,5 @@ Rollback: turn the flag off (box hidden, endpoint `404`); the projection can kee
 ## Plan
 
 (added at the `plan` step: design summary or link, test plan, threat model, sub-issues by stage)
+
+Plan inputs: Đông-SA designs the rebuild consistency mechanism (AC4) and the search module boundary. Diễm-QA writes the test plan. Hoàng-Security writes the threat model, which covers the PII boundary of the index, the new tenant-read endpoint and its facets, the local OpenSearch without its security plugin, and `candidate_case.erased.v1` now reaching webhook subscribers.
