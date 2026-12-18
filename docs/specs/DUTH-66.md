@@ -60,7 +60,7 @@ Auth: `tenant:read` (`require("tenant:read")`). Response `Cache-Control: private
 
 | Parameter | Type | Rule |
 |---|---|---|
-| `q` | string, optional | Trimmed, 2–100 chars, no control characters (same validator as `GET /v1/candidate-cases`). |
+| `q` | string, optional | Trimmed, 2–100 chars, no control characters (same validator as `GET /v1/candidate-cases`), at most 10 words; more → `422`. |
 | `stage` | repeatable | Values of the candidate stage enum. |
 | `requisition_id` | repeatable | IDs. |
 | `source` | repeatable | `staff`, `careers`. |
@@ -214,6 +214,104 @@ Rollback: turn the flag off (box hidden, endpoint `404`); the projection can kee
 
 ## Plan
 
-(added at the `plan` step: design summary or link, test plan, threat model, sub-issues by stage)
+Inputs on DUTH-66, thread `01a28899-11ac`: Đông-SA (design), Diễm-QA (test plan), Hoàng-Security (threat model), all against spec head `20ff121`. This section summarizes them and fixes the decisions. The comments hold the full reasoning.
 
-Plan inputs: Đông-SA designs the rebuild consistency mechanism (AC4) and the search module boundary. Diễm-QA writes the test plan. Hoàng-Security writes the threat model, which covers the PII boundary of the index, the new tenant-read endpoint and its facets, the local OpenSearch without its security plugin, and `candidate_case.erased.v1` now reaching webhook subscribers.
+### Design summary (Đông-SA)
+
+**Rebuild consistency (AC4): a sync alias, create-only bulk writes, then a reconcile pass.**
+- Two aliases:
+  - `candidates` is the read alias: one index, used by the API.
+  - `candidates-sync` is the set of indices the projector writes to: live, previous, and the one being built.
+- Rejected: an OpenSearch write alias can't fan out to several indices. An external document version would need a new column written by three contexts. A catch-up pass alone leaves a gap before the swap.
+- **Worker, per event:** read state from Postgres, then resolve the `candidates-sync` members, then write the whole document to each member by concrete index name, routed by `tenant_id`. Resolving members after the read is the fence.
+- **Rebuild steps:**
+  1. Create `candidates-v<ts>` with refresh off and 0 replicas.
+  2. Add it to `candidates-sync`.
+  3. Bulk-load tenant by tenant with `op_type=create`. A `409` counts as success, because the worker already wrote fresher state.
+  4. Reconcile: scan the index IDs first, then read Postgres IDs, then delete IDs the index has and Postgres lacks. This undoes "erased before a stale create".
+  5. Restore settings and refresh.
+  6. In one `_aliases` call, move `candidates` to the new index, keep the previous index in `candidates-sync` for rollback, and drop older ones.
+- **Invariants:**
+  - One projector, enforced by `pg_try_advisory_lock('search-projector')`. A `search-rebuild` lock blocks concurrent rebuilds.
+  - The same routing on every write and delete.
+  - Writes are filtered to each target index's mapped fields.
+  - Mappings are never changed in place; a retyped field gets a new name.
+  - At start, a rebuild removes orphan sync members left by a crashed run.
+
+**Module boundary.**
+- New `app/modules/search/`, added to `CLEAN_ARCHITECTURE_MODULES`. `opensearchpy` goes on the architecture test's forbidden list for domain and application.
+- **Domain:** `CandidateSearchDocument` (exactly the indexed-fields table) and the query value objects. `SearchRequest` has no `tenant_id` field.
+- **Application ports:** `CandidateSearchIndex`, `CandidateIndexWriter`, `CandidateIndexAdmin`, `CandidateStateReader`, `NameMatcher`, `CandidateHydrator`. The per-word semantics live in `application/search_candidates.py`, which reuses `parse_candidate_query`.
+- **The query DSL is built in one place:** the pure function `infrastructure/opensearch_query.build_query(tenant_id, request)`.
+- **Name lookup and hydration stay in `candidates`:**
+  - New `candidates/infrastructure/name_lookup.py`, which does a per-word `name_tokens_bidx @> ARRAY[idx]` lookup with `LIMIT cap+1`.
+  - A new `get_many` over the existing presenter.
+  - The composition root (`app/api/search_router.py`) adapts them to the search ports. `search` never imports `candidates.infrastructure`.
+- The state reader uses the `persistence.py` facades of candidates, organization, interviews and offers, as `reporting` does. That adds four read-only entries to `ALLOWED_CROSS_CONTEXT_PERSISTENCE_IMPORTS`.
+
+**Worker.**
+- First app-role worker: `DatabaseRole.APP`, NOBYPASSRLS, `install_tenant_context`. It has no `WORKER_DATABASE_URL` and no OpenBao credentials.
+- Per event:
+  - Bind the envelope `tenantid`.
+  - Read one `REPEATABLE READ READ ONLY` snapshot.
+  - Take the document `tenant_id` from the row, never from the event.
+  - If the case is missing or anonymized, delete it, guarded by `ids` + `term tenant_id` + routing.
+- **Resolving `offer.approval_recorded.v1`:** use `data.candidate_case_id` when present, otherwise `case_for_offer`. An unknown offer is acked as `skipped`.
+- An unconsumed but bound event type is acked as `ignored`, not poison (ADR 006).
+- The rebuild reads `tenant_ids()` from `tenants`, then binds each tenant in turn.
+
+**Decisions taken at plan** (the spec contract is unchanged except where noted):
+- `q` is capped at **10 words**; more gets `422` (Hoàng-Security T7, chosen over Đông-SA's 50). 10 × 1,000 IDs stays well under `index.max_terms_count`. This tightens the contract table.
+- New dependency: `opensearch-py` (Apache-2.0, pinned). `pip-audit` and Trivy run on it and on the image in the stage-1 projection PR.
+- No Alembic migration.
+
+### Threat model (Hoàng-Security)
+
+The **Must** controls below are security-review gates. A PR that misses one gets REQUEST CHANGES.
+
+| Area | Must controls | Sub-issue |
+|---|---|---|
+| PII boundary | P1: `dynamic: strict` mapping plus an allowlist document builder. P2: canary-token AC2 test over every `candidates-v*` index (`_source`, `_mapping`, and a `multi_match` on `*` that expects 0 hits). P3: an email query sends only `ids` to OpenSearch. P4: no `q` or its words in OpenSearch-side logs or spans (client loggers at WARNING, `db.statement` stripped, slowlog off), with the DUTH-122 redaction tests extended. P5: `_source: false`, hydration only from Postgres. | Projection (P1, P2), API (P3–P5), infra part of projection (P4 slowlog) |
+| Tenant isolation | T1: tenant `term` in `query.bool.filter`, never in `post_filter`; facets nested under it. T2: AC1 also checks `total` and every facet bucket. T3: worker reads under the APP role; tenant comes from the row; a missing row becomes a delete. T4: rebuild runs per tenant under the APP role. T5: the recommendation aggregation is not built without `interview:manage`. T6: the cursor carries only `search_after` values. T7: `match` only (no `query_string`), fuzzy limits, ≤ 10 words. | Projection (T3, T4), API (T1, T2, T5–T7) |
+| Local OpenSearch | L1: bound to `127.0.0.1`; `DISABLE_SECURITY_PLUGIN=true`, `DISABLE_INSTALL_DEMO_CONFIG=true`; no Dashboards; CORS off. L2: the adapter supports `OPENSEARCH_USERNAME` / `OPENSEARCH_PASSWORD` and TLS verification, and refuses unauthenticated `http://` outside local. L3: ADR 018 records the exception and its residual risk. | Projection |
+| Erased event | E1: published in the purge transaction; `tenantid` taken from the purged row; a two-tenant test checks webhook delivery. E2: payload stays `{candidate_case_id, reason}`, enforced by a schema test. E4: deletes reach the rollback index, which the sync alias provides; the runbook covers rollback. | Erased publisher (E1, E2), projection (E4) |
+
+Should controls: P6 fixed `503` detail, P7 ADR note that DUTH-72 must re-run this threat model before filling `skills`, T8 own rate-limit bucket, E3 catalog/AsyncAPI/webhook contract flipped together with a subscriber changelog note.
+
+Accepted residual risks: `total` as a name-word oracle (the same as today's `q`), and erased cases counted until their delete applies (bounded by AC5 lag, no PII).
+
+### Test plan (Diễm-QA)
+
+- **Fixtures.**
+  - **T:** tenants A and B, each with Backend Engineer and Platform requisitions and Nguyen candidates. Stage, source, offer and recommendation counts differ between the tenants, so any leak shows up.
+  - **N:** in tenant A, Ha Nguyen and Minh Tran are on Backend Engineer and Lan Nguyen is on Designer.
+  - Synthetic PII canaries, every role, and tenant-scoped roles without RLS bypass.
+- **Levels per AC.** Each sub-issue ships the tests for the ACs it owns (see the table below).
+  - Unit tests cover query composition, the mapping allowlist and the histogram arithmetic.
+  - Integration tests run against real OpenSearch, Postgres and RabbitMQ.
+  - Playwright covers AC8 and the flag-off header.
+- **Deterministic AC4.** Test-controlled barriers sit at bulk read, bulk write and before the swap.
+  - Hold a stale bulk snapshot, commit a stage move plus a new candidate, let the live projection apply them, then release the stale write.
+  - Assert that the new index and post-swap API hold every change, and that a concurrent query loop saw no failed or empty response.
+  - Repeat with an erasure, and with a commit at the swap boundary.
+  - No sleeps: explicit acknowledgements and deadlines only.
+- **Deterministic AC5.**
+  - Clock-controlled unit tests check the histogram math.
+  - Separately, a warmed real stack runs a fixed 100-event workload and must show measured p95 lag < 5 s, with no forced refresh and no retry-until-green. Timeouts dump event IDs, queue/DLQ depth and worker logs.
+- **CI.**
+  - A new required `search-integration` job: a run-unique compose project; OpenSearch pinned to the compose tag, single node, 512 MB heap; migrated Postgres non-bypass roles, RabbitMQ and the existing OpenBao bootstrap; relay plus search worker. It uploads diagnostics on failure and always tears down.
+  - `hiring-e2e` startup gains OpenSearch and the search worker.
+  - Opt-in env vars: `DUTH66_TEST_OPENSEARCH_URL`, `DUTH66_TEST_POSTGRES_URL`, `DUTH66_TEST_RABBITMQ_URL`. Tests skip locally when these are unset. CI sets them all and fails on skipped acceptance cases.
+
+### Sub-issues by stage
+
+| Stage | Sub-issue | Handler | Goal and ACs | Depends on |
+|---|---|---|---|---|
+| 1 | **Publish `candidate_case.erased.v1` from the retention purge** | Quốc-BE | The purge records the event in its transaction. The catalog, AsyncAPI and webhook contract move to `active`. Subscriber changelog note. Covers AC5 (publishing part); E1, E2, E3, E5. | none |
+| 1 | **Search projection: OpenSearch service, `search` module, search-worker, rebuild, lag metrics** | Quốc-BE | OpenSearch in default compose (L1, L2); `search` module with domain, ports and adapters; the APP-role worker; the sync-alias rebuild; erased → delete. Lag histogram, stale-hit counter and dashboard row. CI `search-integration` job; ADR 018 and runbook. Covers AC2, AC4, AC5 (freshness), AC7, AC9 (projection docs); P1, P2, P4 (slowlog), T3, T4, E4, L1–L3, P7. Tests erased handling with a synthetic envelope. | none |
+| 2 | **`GET /v1/candidate-search` with per-word name matching** | Quốc-BE | `build_query`, `name_lookup`, `get_many` hydration, router; flag `release.search.candidates` (`404` when off); `503 search-unavailable`; `q` redaction; regenerated `web/openapi.json` and client types. Covers AC1, AC3, AC6, AC5 end to end (purge → gone); P3–P6, T1, T2, T5–T8. | both stage-1 issues |
+| 3 | **Header search box and results page** | Hiếu-FE | Flag-gated header box hidden for interviewers; results page with multi-select facets and cursor paging; the term never in the URL or history; Playwright. README pattern table. Covers AC8 and the final AC9 gate. | stage 2 |
+
+Every code sub-issue goes through `code_review → security_review → qa`. None gets a skip label.
+
+The two stage-1 issues run in parallel. Each merges and verifies on its own: the publisher through its outbox and webhook tests, the projection through rebuild, lag and the PII boundary against real services. Đông-SA noted that the projection and API issues could merge into one without any contract change. I kept them separate so the AC4 mechanism and the tenant-isolation query each get a focused security review.
