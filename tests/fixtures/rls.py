@@ -13,6 +13,7 @@ def seed_tenant(session, tenant):
     ids = {name: str(uuid4()) for name in Base.metadata.tables}
     ids["tenants"] = tenant
     user = ids["users"]
+    interviewer = ids["calendar_interviewer"] = str(uuid4())
     case = ids["candidate_cases"]
     event = ids["webhook_events"]
     endpoint = ids["webhook_endpoints"]
@@ -39,11 +40,11 @@ def seed_tenant(session, tenant):
             created_by=user,
         ),
         "interviews": dict(
-            candidate_case_id=case, interviewer_id=user, scheduled_at=now, created_by=user
+            candidate_case_id=case, interviewer_id=interviewer, scheduled_at=now, created_by=user
         ),
         "interview_feedback": dict(
             interview_id=ids["interviews"],
-            interviewer_id=user,
+            interviewer_id=interviewer,
             score=4,
             recommendation="hire",
             comments="Synthetic",
@@ -59,7 +60,7 @@ def seed_tenant(session, tenant):
             offer_id=ids["offers"], step=1, actor_id=user, decision="approved"
         ),
         "calendar_subscriptions": dict(
-            interviewer_id=user,
+            interviewer_id=interviewer,
             token_hash=sha256(tenant.encode()).hexdigest(),
             created_by=user,
             expires_at=now + timedelta(days=1),
@@ -158,6 +159,18 @@ def seed_tenant(session, tenant):
         if "id" in table.c:
             values.setdefault("id", ids[table.name])
         session.execute(table.insert().values(**values))
+        # Keep the administrator for JWT/RBAC tests; feed capabilities belong to
+        # a distinct current interviewer, just as they do in the application.
+        if table.name == "users":
+            session.execute(
+                table.insert().values(id=interviewer, email=f"{interviewer}@example.test")
+            )
+        elif table.name == "memberships":
+            session.execute(
+                table.insert().values(
+                    id=str(uuid4()), tenant_id=tenant, user_id=interviewer, role="interviewer"
+                )
+            )
     append_audit(
         session,
         tenant_id=tenant,

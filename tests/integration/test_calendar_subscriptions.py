@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from app.main import create_app
 from app.shared.models import AuditEvent, CalendarSubscription, Membership, User
+from app.shared.settings import Settings
 from tests.integration.test_interviewer_feedback import setup_interview_context
 
 
@@ -328,7 +329,9 @@ def test_roles_without_calendar_permissions_are_denied_before_query_validation(r
 
 
 def test_same_user_memberships_are_scoped_to_actor_tenant() -> None:
-    with TestClient(create_app("sqlite://")) as client:
+    with TestClient(
+        create_app("sqlite://", Settings(calendar_max_active_links_per_interviewer=1))
+    ) as client:
         recruiter_a, interviewer_a, _ = setup_interview_context(client)
         created_a = client.post("/v1/calendar-subscriptions", headers=interviewer_a, json={})
         tenant_b = client.post(
@@ -383,3 +386,67 @@ def _problem_body(response) -> str:
     body.pop("instance")
     body.pop("correlation_id")
     return str(sorted(body.items()))
+
+
+@pytest.mark.parametrize("manager", [False, True])
+def test_active_link_cap_rejects_without_subscription_or_audit_writes(manager) -> None:
+    settings = Settings(calendar_max_active_links_per_interviewer=1)
+    with TestClient(create_app("sqlite://", settings)) as client:
+        recruiter, interviewer, _ = setup_interview_context(client)
+        first = client.post("/v1/calendar-subscriptions", headers=interviewer, json={})
+        assert first.status_code == 201
+        before = _calendar_audit_count(client)
+        rejected = client.post(
+            "/v1/calendar-subscriptions",
+            headers=recruiter if manager else interviewer,
+            json={"interviewer_id": "interviewer-1"},
+        )
+        assert rejected.status_code == 409
+        assert rejected.headers["content-type"].startswith("application/problem+json")
+        assert rejected.json()["detail"] == "Active calendar subscription limit reached"
+        assert _calendar_audit_count(client) == before
+        with client.app.state.session_factory() as session:
+            assert len(session.scalars(select(CalendarSubscription)).all()) == 1
+        # Revoked/expired capabilities release capacity immediately, before purge.
+        client.delete(f"/v1/calendar-subscriptions/{first.json()['id']}", headers=interviewer)
+        second = client.post("/v1/calendar-subscriptions", headers=interviewer, json={})
+        assert second.status_code == 201
+        with client.app.state.session_factory() as session:
+            session.get(CalendarSubscription, second.json()["id"]).expires_at = datetime.now(
+                UTC
+            ) - timedelta(seconds=1)
+            session.commit()
+        assert (
+            client.post("/v1/calendar-subscriptions", headers=interviewer, json={}).status_code
+            == 201
+        )
+
+
+@pytest.mark.parametrize("change", ["remove", "role"])
+def test_feed_requires_current_interviewer_membership_in_own_tenant(change) -> None:
+    with TestClient(create_app("sqlite://")) as client:
+        _, interviewer, _ = setup_interview_context(client)
+        created = client.post("/v1/calendar-subscriptions", headers=interviewer, json={})
+        feed = created.json()["feed_url"]
+        assert client.get(feed).status_code == 200
+        other = client.post(
+            "/v1/tenants", json={"name": "Other", "slug": "other", "admin_id": "other-admin"}
+        ).json()
+        with client.app.state.session_factory() as session:
+            session.add(
+                Membership(tenant_id=other["id"], user_id="interviewer-1", role="interviewer")
+            )
+            membership = session.scalar(
+                select(Membership).where(
+                    Membership.tenant_id == interviewer["X-Tenant-Id"],
+                    Membership.user_id == "interviewer-1",
+                )
+            )
+            if change == "remove":
+                session.delete(membership)
+            else:
+                membership.role = "auditor"
+            session.commit()
+        response = client.get(feed)
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Calendar feed not found"

@@ -150,7 +150,9 @@ def test_predicate_free_isolation_missing_and_empty_context(graph, table):
                 bind_tenant(session, tenant)
             assert session.scalar(text("SELECT current_user")) == "talentflow_app"
             rows = session.scalars(text(f"SELECT tenant_id FROM {table}")).all()
-            assert rows == [tenant] if tenant else rows == []
+            # The fixture has an admin and a separate calendar interviewer.
+            expected_count = 2 if table == "memberships" else 1
+            assert rows == [tenant] * expected_count if tenant else rows == []
 
 
 def test_cross_tenant_writes_and_predicate_free_mutation(graph):
@@ -449,7 +451,11 @@ def test_postgres_feed_http_lifecycle_and_jwt_tenant_wins(graph, monkeypatch, re
                 connection.execute(
                     Base.metadata.tables["users"]
                     .delete()
-                    .where(Base.metadata.tables["users"].c.id == ids["users"])
+                    .where(
+                        Base.metadata.tables["users"].c.id.in_(
+                            [ids["users"], ids["calendar_interviewer"]]
+                        )
+                    )
                 )
         finally:
             setup.dispose()

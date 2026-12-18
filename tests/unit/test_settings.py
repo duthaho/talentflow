@@ -4,6 +4,17 @@ from pydantic import ValidationError
 from app.shared.settings import Settings
 
 
+@pytest.mark.parametrize(
+    "name", ["CALENDAR_MAX_ACTIVE_LINKS_PER_INTERVIEWER", "CALENDAR_SUBSCRIPTION_RETENTION_DAYS"]
+)
+def test_calendar_lifecycle_settings_read_env_and_reject_nonpositive(monkeypatch, name):
+    monkeypatch.setenv(name, "2")
+    assert getattr(Settings(), name.lower()) == 2
+    monkeypatch.setenv(name, "0")
+    with pytest.raises(ValidationError):
+        Settings()
+
+
 def test_env_example_is_loadable() -> None:
     settings = Settings(_env_file=".env.example")
 

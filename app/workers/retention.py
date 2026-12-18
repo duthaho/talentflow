@@ -7,6 +7,7 @@ from sqlalchemy import Connection, Engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.modules.attachments.application.ports import AttachmentStorage
+from app.modules.calendar.infrastructure.maintenance import purge_calendar_subscriptions
 from app.modules.retention.application.retention import RetentionService
 from app.modules.retention.infrastructure.sqlalchemy_repository import (
     SqlAlchemyAuditRecorder,
@@ -62,6 +63,11 @@ class ScheduledRetentionCycle:
             try:
                 with Session(bind=connection, autoflush=False, expire_on_commit=False) as session:
                     purge_expired_keys(session, batch_size=self._batch_size)
+                    calendar_purged = purge_calendar_subscriptions(
+                        session,
+                        batch_size=self._batch_size,
+                        retention_days=settings.calendar_subscription_retention_days,
+                    )
                     purge_webhooks(
                         session,
                         batch_size=self._batch_size,
@@ -70,7 +76,7 @@ class ScheduledRetentionCycle:
                     repository = SqlAlchemyRetentionRepository(
                         session, attachment_storage=self._storage
                     )
-                    purged = 0
+                    purged = calendar_purged
                     for tenant_id in repository.policy_tenant_ids(limit=self._batch_size):
                         if stopping():
                             break
