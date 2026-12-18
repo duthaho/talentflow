@@ -9,7 +9,10 @@ from sqlalchemy import select, update
 from app.api import attachment_router, retention_router
 from app.main import create_app
 from app.modules.attachments.infrastructure.s3_storage import S3AttachmentStorage
-from app.shared.models import AuditEvent, CandidateCase
+from app.modules.candidates.persistence import CandidateDataKey
+from app.modules.notifications.application.outbox_publisher import OutboxPublisher
+from app.modules.retention.infrastructure.sqlalchemy_repository import SqlAlchemyRetentionRepository
+from app.shared.models import AuditEvent, CandidateCase, OutboxEvent
 from app.shared.settings import Settings
 from tests.integration.test_tenant_rbac import bootstrap_tenant
 
@@ -92,6 +95,48 @@ def test_retention_purge_anonymizes_only_due_terminal_candidates_without_legal_h
         event for event in audit.json() if event["action"] == "pii.candidate.crypto_shredded"
     )
     assert shredded["aggregate_id"] == due["id"]
+
+
+def test_rolled_back_purge_restores_candidate_and_publishes_nothing() -> None:
+    from unittest.mock import Mock
+
+    app = create_app("sqlite://", Settings(app_env="test"))
+    with TestClient(app) as client:
+        tenant = bootstrap_tenant(client, "rollback", "admin")
+        headers = {"X-Tenant-Id": tenant["id"], "X-Actor-Id": "admin"}
+        candidate = _create_rejected_candidate(client, headers, "rollback@example.test")
+        client.put("/v1/retention-policy", headers=headers, json={"retention_days": 1})
+        with app.state.session_factory.begin() as session:
+            session.get(CandidateCase, candidate["id"]).terminal_at = datetime.now(UTC) - timedelta(
+                days=2
+            )
+        broker = Mock()
+        publisher = OutboxPublisher(app.state.session_factory, broker)
+        publisher.publish_pending()
+        broker.reset_mock()
+        with pytest.raises(RuntimeError, match="abort purge"):
+            with app.state.session_factory.begin() as session:
+                repository = SqlAlchemyRetentionRepository(session, attachment_storage=Mock())
+                assert repository.purge_due(tenant_id=tenant["id"], now=datetime.now(UTC)) == [
+                    candidate["id"]
+                ]
+                session.flush()
+                assert session.scalar(
+                    select(OutboxEvent).where(OutboxEvent.topic == "candidate_case.erased.v1")
+                )
+                raise RuntimeError("abort purge")
+        with app.state.session_factory() as session:
+            restored = session.get(CandidateCase, candidate["id"])
+            assert restored.anonymized_at is None and restored.email_enc is not None
+            assert session.get(CandidateDataKey, candidate["id"]) is not None
+            assert (
+                session.scalar(
+                    select(OutboxEvent).where(OutboxEvent.topic == "candidate_case.erased.v1")
+                )
+                is None
+            )
+        assert publisher.publish_pending() == 0
+        broker.publish_event.assert_not_called()
 
 
 def test_retention_purge_deletes_private_attachment_metadata_and_content() -> None:

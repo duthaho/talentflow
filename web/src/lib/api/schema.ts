@@ -1134,7 +1134,7 @@ export interface components {
         /** @enum {string} */
         EndpointStatus: "enabled" | "disabled";
         /**
-         * @description A catalog type with `x-talentflow.webhook = true` in `docs/events/asyncapi.yaml`.
+         * @description A catalog type with `x-talentflow.webhook = true` in `docs/events/asyncapi.yaml`. candidate_case.erased.v1 is active: retention purges publish it transactionally with data containing only candidate_case_id and reason (retention_expired). Subscribers must delete or anonymize what they hold for that ID.
          * @enum {string}
          */
         EventType: "candidate_case.created.v1" | "candidate_case.stage_changed.v1" | "candidate_case.erased.v1" | "interview.scheduled.v1" | "offer.created.v1";

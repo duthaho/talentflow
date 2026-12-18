@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 import yaml
+from jsonschema import Draft202012Validator, ValidationError
 
 from app.modules.workflow.domain.candidate_state_machine import CandidateStage
 
@@ -90,3 +91,29 @@ def test_active_outbox_payload_keeps_its_original_required_fields() -> None:
     data = _data_schema(MESSAGES["OfferApprovalRecordedV1"])
 
     assert data["required"] == ["offer_id", "decision", "actor_id"]
+
+
+def test_erased_payload_is_exact_and_rejects_extra_fields() -> None:
+    from uuid import uuid4
+
+    schema = _data_schema(MESSAGES["CandidateCaseErasedV1"])
+    assert set(schema["properties"]) == {"candidate_case_id", "reason"}
+    assert set(schema["required"]) == {"candidate_case_id", "reason"}
+    validator = Draft202012Validator({**schema, "components": CATALOG["components"]})
+    payload = {"candidate_case_id": str(uuid4()), "reason": "retention_expired"}
+    validator.validate(payload)
+    with pytest.raises(ValidationError, match="Additional properties"):
+        validator.validate({**payload, "email": "private@example.test"})
+
+
+def test_erased_event_is_active_in_catalog_runtime_and_webhook_contract() -> None:
+    from app.api.webhook_contract import CONTRACT
+    from app.modules.webhooks.application.contracts import EVENT_TYPES
+
+    event_type = "candidate_case.erased.v1"
+    assert MESSAGES["CandidateCaseErasedV1"]["x-talentflow"]["status"] == "active"
+    assert EVENT_TYPES[event_type][0] == "active"
+    contract = yaml.safe_load(Path("docs/webhooks/openapi.yaml").read_text())
+    for schemas in (contract["components"]["schemas"], CONTRACT["components"]["schemas"]):
+        assert event_type in schemas["EventType"]["enum"]
+        assert f"{event_type} is active" in schemas["EventType"]["description"]

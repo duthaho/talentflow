@@ -10,6 +10,7 @@ from app.modules.candidates.persistence import CandidateCase, CandidateConsent, 
 from app.modules.retention.application.retention import LegalHoldView, RetentionPolicy
 from app.modules.retention.persistence import CandidateLegalHold
 from app.modules.retention.persistence import RetentionPolicy as RetentionPolicyRecord
+from app.shared.events import record_event
 from app.shared.idempotency import IdempotencyRecord
 
 
@@ -149,6 +150,13 @@ class SqlAlchemyRetentionRepository:
             record.email_bidx = None
             record.name_tokens_bidx = []
             record.anonymized_at = now
+            record_event(
+                self._session,
+                topic="candidate_case.erased.v1",
+                tenant_id=record.tenant_id,
+                subject=record.id,
+                data={"candidate_case_id": record.id, "reason": "retention_expired"},
+            )
             cached = self._session.info.get("pii_deks", {}).pop((tenant_id, record.id), None)
             if cached is not None:
                 cached[:] = b"\0" * len(cached)
