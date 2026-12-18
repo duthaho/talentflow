@@ -384,8 +384,8 @@ components:
         holds for `candidate_case_id`.
       x-talentflow:
         context: candidates
-        status: reserved
-        first_publisher: DUTH-66
+        status: active
+        first_publisher: DUTH-271
         webhook: true
       traits:
         - $ref: '#/components/messageTraits/CloudEvent'
@@ -619,6 +619,7 @@ components:
 
     CandidateCaseErasedData:
       type: object
+      additionalProperties: false
       required: [candidate_case_id, reason]
       properties:
         candidate_case_id:

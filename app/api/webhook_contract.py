@@ -755,7 +755,14 @@ CONTRACT = {
                 "type": "string",
                 "description": "A catalog type with "
                 "`x-talentflow.webhook = true` in "
-                "`docs/events/asyncapi.yaml`.",
+                "`docs/events/asyncapi.yaml`. "
+                "candidate_case.erased.v1 is active: "
+                "retention purges publish it "
+                "transactionally with data containing "
+                "only candidate_case_id and reason "
+                "(retention_expired). Subscribers must "
+                "delete or anonymize what they hold for "
+                "that ID.",
                 "enum": [
                     "candidate_case.created.v1",
                     "candidate_case.stage_changed.v1",

@@ -139,3 +139,11 @@ The expand-only migration is reversible by downgrading to `d126a001`. Stop the
 webhook worker and deploy the old application before downgrading: downgrade
 removes webhook configuration, secrets and delivery history. Forward rollback can
 instead stop the worker while retaining that data.
+
+## Subscriber changelog
+
+`candidate_case.erased.v1` is active (DUTH-271). Committed retention purges now publish
+this event to endpoints explicitly subscribed to it. Its data contains only
+`candidate_case_id` and `reason: retention_expired`; the envelope identifies the tenant.
+Delete or anonymize what you hold for this ID, and handle repeat deliveries idempotently.
+The purge and outbox event commit together; a rolled-back purge emits no event.

@@ -9,6 +9,7 @@ from jsonschema import Draft202012Validator
 from sqlalchemy import select
 
 from app.main import create_app
+from app.modules.notifications.application.outbox_publisher import OutboxPublisher
 from app.modules.webhooks.application.signing import verify
 from app.modules.webhooks.infrastructure.cipher import build_cipher
 from app.modules.webhooks.infrastructure.consumer import WebhookConsumer
@@ -21,8 +22,12 @@ from app.modules.webhooks.infrastructure.maintenance import (
 from app.modules.webhooks.infrastructure.management import aware
 from app.modules.webhooks.infrastructure.models import Delivery, Endpoint, Event, Secret
 from app.modules.webhooks.infrastructure.worker import WebhookWorker
-from app.shared.models import AuditEvent, IdempotencyRecord, Membership, User
+from app.shared.models import AuditEvent, CandidateCase, IdempotencyRecord, Membership, User
 from app.shared.settings import Settings
+from app.workers.retention import ScheduledRetentionCycle
+from tests.integration.test_candidate_retention import _create_rejected_candidate
+from tests.integration.test_event_producers import validate
+from tests.integration.test_tenant_rbac import bootstrap_tenant
 
 
 @pytest.fixture
@@ -463,3 +468,70 @@ def test_missing_auth_and_malformed_queries_follow_contract(api):
     for params in ({"limit": 0}, {"limit": 101}, {"status": "deleted"}, {"cursor": "x" * 513}):
         result = client.get("/v1/webhook-endpoints", headers=headers, params=params)
         assert result.status_code == 400, result.text
+
+
+def test_two_tenant_batch_purge_publishes_once_and_delivers_only_own_erased_events(api):
+    app, client, headers_a = api
+    tenant_b = bootstrap_tenant(client, "erased-b", "admin-b")
+    headers_b = {"X-Tenant-Id": tenant_b["id"], "X-Actor-Id": "admin-b"}
+    event_type = "candidate_case.erased.v1"
+    endpoint = create(api, event_types=[event_type])
+    assert endpoint.status_code == 201, endpoint.text
+    # A subscriber to another event must not receive erasure notifications.
+    unsubscribed = create(api, url="https://receiver.example/unsubscribed")
+    assert unsubscribed.status_code == 201
+    expected = {}
+    for headers in (headers_a, headers_b):
+        for index in range(2):
+            candidate = _create_rejected_candidate(client, headers, f"batch-{index}@example.test")
+            expected[candidate["id"]] = headers["X-Tenant-Id"]
+        policy = client.put("/v1/retention-policy", headers=headers, json={"retention_days": 1})
+        assert policy.status_code == 200
+    with app.state.session_factory.begin() as session:
+        for case_id in expected:
+            session.get(CandidateCase, case_id).terminal_at = datetime.now(UTC) - timedelta(days=2)
+
+    cycle = ScheduledRetentionCycle(
+        app.state.session_factory, schedule_seconds=0, batch_size=100, storage=None
+    )
+    assert cycle() == 4
+    assert cycle() == 0
+
+    class Broker:
+        def __init__(self):
+            self.events = []
+
+        def publish_event(self, event):
+            self.events.append(event)
+
+    broker = Broker()
+    publisher = OutboxPublisher(app.state.session_factory, broker)
+    publisher.publish_pending()
+    erased = [event for event in broker.events if event["type"] == event_type]
+    assert len(erased) == len(expected)
+    assert len({event["id"] for event in erased}) == len(expected)
+    assert {event["subject"]: event["tenantid"] for event in erased} == expected
+    assert publisher.publish_pending() == 0
+    consumer = WebhookConsumer(app.state.session_factory, None)
+    for event in erased:
+        validate(event)
+        assert event["data"] == {
+            "candidate_case_id": event["subject"],
+            "reason": "retention_expired",
+        }
+        assert consumer.apply(event)
+        assert not consumer.apply(event)
+    sender = Sender()
+    worker(api, sender).deliver_pending()
+    delivered = [json.loads(body) for _, _, body in sender.calls]
+    assert len(delivered) == 2
+    assert {event["subject"] for event in delivered} == {
+        case_id for case_id, tenant_id in expected.items() if tenant_id == headers_a["X-Tenant-Id"]
+    }
+    assert all(event["tenantid"] == headers_a["X-Tenant-Id"] for event in delivered)
+    with app.state.session_factory() as session:
+        deliveries = list(session.scalars(select(Delivery)))
+        assert len(deliveries) == 2
+        assert all(row.endpoint_id == endpoint.json()["id"] for row in deliveries)
+        for event in erased:
+            assert session.get(Event, (event["tenantid"], event["id"])).body == event
