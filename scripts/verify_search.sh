@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Disposable acceptance only. Uses the same images, bootstrap and migrations as local Compose.
 set -euo pipefail
+ac4_repeats="${DUTH66_TEST_AC4_REPEATS:-0}"
+if [[ ! "$ac4_repeats" =~ ^(0|[1-9][0-9]?)$ ]]; then
+  echo 'DUTH66_TEST_AC4_REPEATS must be an integer from 0 to 99' >&2
+  exit 2
+fi
 project="${COMPOSE_PROJECT_NAME:-duth272-search-$$}"
 compose=(docker compose -p "$project" -f infra/search/compose.test.yml)
 mkdir -p output/search
@@ -35,3 +40,9 @@ export DUTH66_TEST_RABBITMQ_URL="amqp://talentflow:talentflow@127.0.0.1:${RABBIT
 export DUTH66_TEST_STRICT=1
 uv run --python 3.13 alembic upgrade head
 uv run --python 3.13 python -m pytest tests/integration/test_search_projection.py tests/unit/test_search_projector.py tests/architecture --no-cov -rA --junitxml=output/search/results.xml
+for ((round=1; round<=ac4_repeats; round++)); do
+  echo "AC4 repetition ${round}/${ac4_repeats}: both tenant orders, update and erasure"
+  uv run --python 3.13 python -m pytest tests/integration/test_search_projection.py \
+    -k barrier_rebuild_races_and_concurrent_reader --no-cov \
+    --junitxml="output/search/ac4-repeat-${round}.xml"
+done

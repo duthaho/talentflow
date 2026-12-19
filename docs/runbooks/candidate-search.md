@@ -7,6 +7,16 @@ only its own containers/volumes. Opt-ins: `DUTH66_TEST_OPENSEARCH_URL`,
 `DUTH66_TEST_POSTGRES_URL`, `DUTH66_TEST_RABBITMQ_URL`; `DUTH66_TEST_STRICT=1` rejects
 missing services/skips. `MIGRATION_DATABASE_URL` must point to the disposable DB.
 
+For the AC4 determinism check, run
+`DUTH66_TEST_AC4_REPEATS=20 bash scripts/verify_search.sh`. After the full acceptance
+suite this runs 20 consecutive AC4 rounds (80 cases), covering the target tenant
+both first and last in sort order, with update and erasure races. The barrier
+holds the target case's document inside its tenant snapshot. Real OpenSearch
+responses must prove a stale create conflicts (409), or succeeds (201) and is
+then removed by reconciliation. Per-round JUnit reports are kept in
+`output/search/ac4-repeat-*.xml`. The default repeat count is zero; valid values
+are 0–99. The standard CI acceptance still covers all four AC4 cases once.
+
 ## Start, inspect and rebuild
 
 `docker compose up -d search-worker` starts the projector and dependencies. First

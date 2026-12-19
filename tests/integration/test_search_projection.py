@@ -58,7 +58,7 @@ def event(graph, kind="candidate_case.created.v1", case=None, tenant=None, **ext
 
 
 @pytest.fixture
-def graph():
+def graph(request):
     required = (
         "DUTH66_TEST_OPENSEARCH_URL",
         "DUTH66_TEST_POSTGRES_URL",
@@ -77,6 +77,10 @@ def graph():
         migrate_schema(setup)
         sessions = build_search_sessions(runtime.url.render_as_string(hide_password=False))
         tenant, other, case, foreign, req, foreign_req, user = [str(uuid4()) for _ in range(7)]
+        order = getattr(request, "param", None)
+        if order is not None:
+            assert order in {"target-first", "target-last"}
+            tenant, other = sorted((tenant, other), reverse=order == "target-last")
         service = InMemoryKeyService()
         service.provision_tenant_keys(tenant)
         service.provision_tenant_keys(other)
@@ -215,16 +219,44 @@ def test_app_role_snapshot_and_single_projector(graph):
 
 
 @pytest.mark.parametrize("erase", [False, True])
-def test_barrier_rebuild_races_and_concurrent_reader(graph, erase):
+@pytest.mark.parametrize("graph", ["target-first", "target-last"], indirect=True)
+def test_barrier_rebuild_races_and_concurrent_reader(graph, erase, monkeypatch):
     first = RebuildCandidates(graph.reader, graph.index).run()
     read, release, stop, observed = Event(), Event(), Event(), Event()
-    once = False
+    held_document = None
     failures = []
+    creates, deletes = [], []
+    original_bulk = graph.client.bulk
+    original_delete = graph.client.delete_by_query
 
-    def barrier(point):
-        nonlocal once
-        if point == "bulk_read" and not once:
-            once = True
+    def observe_bulk(*args, **kwargs):
+        response = original_bulk(*args, **kwargs)
+        for item in response["items"]:
+            created = item.get("create", {})
+            if created.get("_id") == graph.case:
+                creates.append((created["_index"], created["status"]))
+        return response
+
+    def observe_delete(*args, **kwargs):
+        response = original_delete(*args, **kwargs)
+        filters = kwargs["body"]["query"]["bool"]["filter"]
+        if {"ids": {"values": [graph.case]}} in filters:
+            deletes.append((kwargs["index"], response["deleted"]))
+        return response
+
+    monkeypatch.setattr(graph.client, "bulk", observe_bulk)
+    monkeypatch.setattr(graph.client, "delete_by_query", observe_delete)
+
+    def barrier(point, document=None):
+        nonlocal held_document
+        if (
+            point == "bulk_read"
+            and held_document is None
+            and document is not None
+            and document.tenant_id == graph.tenant
+            and document.candidate_case_id == graph.case
+        ):
+            held_document = document
             read.set()
             assert release.wait(15)
         if point == "pre_swap":
@@ -254,10 +286,13 @@ def test_barrier_rebuild_races_and_concurrent_reader(graph, erase):
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         query = pool.submit(queries)
-        assert observed.wait(10)
-        rebuild = pool.submit(RebuildCandidates(graph.reader, graph.index, barrier).run)
         try:
+            assert observed.wait(10)
+            rebuild = pool.submit(RebuildCandidates(graph.reader, graph.index, barrier).run)
             assert read.wait(10)
+            assert held_document.tenant_id == graph.tenant
+            assert held_document.candidate_case_id == graph.case
+            assert held_document.stage == "applied"
             new_case = str(uuid4())
             with Session(graph.setup) as session, session.begin():
                 CandidatePiiVault(session, graph.keys).add(
@@ -294,8 +329,11 @@ def test_barrier_rebuild_races_and_concurrent_reader(graph, erase):
             assert source(graph, new_case)["candidate_case_id"] == new_case
             assert source(graph, graph.foreign, tenant=graph.other)["stage"] == "screening"
             if erase:
+                assert creates == [(second, 201)], "stale snapshot must recreate the erased case"
+                assert (second, 1) in deletes, "reconciliation must delete that stale create"
                 assert not graph.client.exists(index=second, id=graph.case, routing=graph.tenant)
             else:
+                assert creates == [(second, 409)], "stale create must conflict with live state"
                 assert source(graph)["stage"] == "interview"
             assert graph.index.members("candidates-previous") == [first]
         finally:
@@ -308,7 +346,7 @@ def test_barrier_rebuild_races_and_concurrent_reader(graph, erase):
 def test_failed_rebuild_orphan_cleanup_and_rollback(graph):
     first = RebuildCandidates(graph.reader, graph.index).run()
 
-    def fail(point):
+    def fail(point, document=None):
         if point == "pre_swap":
             raise RuntimeError("injected failure")
 
