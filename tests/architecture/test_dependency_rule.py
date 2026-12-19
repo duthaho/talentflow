@@ -8,6 +8,7 @@ FORBIDDEN = (
     "pydantic",
     "sendgrid",
     "httpx",
+    "opensearchpy",
     "cryptography",
     "app.shared.crypto.openbao",
     "app.shared.crypto.envelope",
@@ -22,12 +23,17 @@ CLEAN_ARCHITECTURE_MODULES = (
     "offers",
     "organization",
     "reporting",
+    "search",
     "retention",
     "webhooks",
     "feature_flags",
     "onboarding",
 )
 ALLOWED_CROSS_CONTEXT_PERSISTENCE_IMPORTS = {
+    **{
+        ("search", context): "read-only tenant-scoped search projection"
+        for context in ("candidates", "organization", "interviews", "offers")
+    },
     ("onboarding", "candidates"): "step-time candidate ownership and erasure reads",
     ("onboarding", "organization"): "notification recipient membership reads",
     ("onboarding", "notifications"): "transactional inbox and notification enqueue",

@@ -15,7 +15,7 @@ def pytest_collection_finish(session):
 
 
 def pytest_sessionfinish(session, exitstatus):
-    if os.environ.get("PII_OPENBAO_STRICT") == "1":
+    if os.environ.get("PII_OPENBAO_STRICT") == "1" or os.environ.get("DUTH66_TEST_STRICT") == "1":
         reporter = session.config.pluginmanager.get_plugin("terminalreporter")
         if reporter.stats.get("skipped"):
             session.exitstatus = pytest.ExitCode.TESTS_FAILED

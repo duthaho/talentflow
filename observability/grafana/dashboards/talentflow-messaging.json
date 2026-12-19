@@ -99,6 +99,101 @@
           "refId": "A"
         }
       ]
+    },
+    {
+      "type": "row",
+      "title": "Search projection",
+      "id": 660,
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false
+    },
+    {
+      "id": 661,
+      "type": "timeseries",
+      "title": "Search lag p50/p95",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(talentflow_search_projection_lag_seconds_bucket[5m])))"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(talentflow_search_projection_lag_seconds_bucket[5m])))"
+        }
+      ]
+    },
+    {
+      "id": 662,
+      "type": "timeseries",
+      "title": "Search queue and DLQ",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 19,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "expr": "talentflow_broker_queue_depth{queue=~\"search.events|search.dlq\"}"
+        }
+      ]
+    },
+    {
+      "id": 663,
+      "type": "timeseries",
+      "title": "Search outcomes",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "expr": "sum by (outcome) (rate(talentflow_consumer_messages_total{consumer=\"search\"}[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 664,
+      "type": "timeseries",
+      "title": "Search stale hits",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "expr": "rate(talentflow_search_stale_hits_total[5m])"
+        }
+      ]
     }
   ],
   "schemaVersion": 39,

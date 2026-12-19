@@ -9,7 +9,7 @@ receivers:
         - job_name: talentflow-messaging
           scrape_interval: 5s
           static_configs:
-            - targets: [outbox-relay:8001, notification-worker:8002]
+            - targets: [outbox-relay:8001, notification-worker:8002, search-worker:8006]
   otlp:
     protocols:
       grpc:
