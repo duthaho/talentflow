@@ -36,7 +36,7 @@ an orphaned failed build. Mappings are never changed in place; writers restrict
 fields to each target's mapping. See the barrier-controlled acceptance tests.
 
 `opensearch-py==3.2.0` (Apache-2.0) supplies the supported client, bulk and scan
-helpers. Compose pins OpenSearch 3.10.1, single node, 512 MB heap. Client credentials
+helpers. Compose pins OpenSearch 3.10.1 by digest, single node, 512 MB heap. Client credentials
 are `OPENSEARCH_USERNAME` and `OPENSEARCH_PASSWORD`; TLS certificate verification
 defaults on. Production refuses anonymous HTTP and disabled TLS verification.
 Client/transport logs are fixed at WARNING; no body/span instrumentation is added.
@@ -62,3 +62,43 @@ migrated schemas, synthetic encrypted PII canaries, rebuild barriers and a warme
 in `docs/specs/DUTH-66.md`. Operations: `docs/runbooks/candidate-search.md`.
 
 Reference: [OpenSearch atomic alias operations](https://docs.opensearch.org/latest/api-reference/alias/aliases-api/).
+
+## Time-bounded risk acceptance for local and CI
+
+- **Accepted by:** duthaho, confirmed in the DUTH-272 discussion.
+- **Acceptance date:** 2026-12-19.
+- **Review date:** 2027-03-19.
+- **Accepted image:**
+  `opensearchproject/opensearch:3.10.1@sha256:e4376b22e50c281676aba06a35eefcb28c6481d956ac751c71f2a4551eb4a108`.
+- **Open CVEs:** CVE-2026-102554 (Guava), CVE-2026-77422 and
+  CVE-2026-77423 (JLine). The arm64 scan records eight High findings across these
+  three CVEs and zero Critical findings; platform and DB details are retained in
+  [the supply-chain evidence](../security/DUTH-272-supply-chain.md).
+
+This acceptance applies **only to the local showcase and CI**. OpenSearch's host
+port remains bound to `127.0.0.1`; security/demo plugins are disabled for this
+scope, CORS is off, and no Dashboards service is exposed. It does not authorize
+production deployment or public exposure. The existing non-local authenticated
+transport/TLS guard remains required.
+
+The index contains no candidate PII. The strict mapping and explicit document
+allowlist remain mandatory. The real-service canary test
+`test_bootstrap_live_projection_canaries_and_retained_index` in
+`tests/integration/test_search_projection.py` proves that names, email, consent
+and blind-index tokens are absent from `_source`, mappings and `multi_match` over
+all fields, after live projection and rebuild, including the retained rollback
+index. The worker still uses the APP role under RLS; later API hydration must
+also enforce RLS. These controls are conditions of the acceptance.
+
+`docker-compose.yml` is the sole executable OpenSearch image declaration.
+`infra/search/compose.test.yml` inherits it for the `search-integration` job;
+`hiring-e2e` uses that same base Compose file plus `docker-compose.e2e.yml`.
+All three contexts therefore use the full digest above, without mutable image
+overrides.
+
+**Upgrade condition:** upgrade immediately when upstream publishes a patched
+image that scans with **zero High and zero Critical findings**. Pin the new
+digest, update the supply-chain evidence and rerun canary/rebuild/freshness
+acceptance plus `search-integration` before promotion. Review the exception on
+2027-03-19 even if no qualifying upstream release is available. Findings remain
+visible in audit evidence; this acceptance introduces no scanner suppressions.

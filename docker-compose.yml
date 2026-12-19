@@ -47,7 +47,7 @@ x-runtime-environment: &runtime_environment
 
 services:
   opensearch:
-    image: opensearchproject/opensearch:3.10.1
+    image: opensearchproject/opensearch:3.10.1@sha256:e4376b22e50c281676aba06a35eefcb28c6481d956ac751c71f2a4551eb4a108
     environment:
       discovery.type: single-node
       OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m

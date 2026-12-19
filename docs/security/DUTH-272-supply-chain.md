@@ -1,5 +1,12 @@
 # DUTH-272 supply-chain evidence
 
+**Current decision (2026-12-19):** duthaho accepted the three remaining CVEs for
+OpenSearch 3.10.1 **only in local/CI**, with review on **2027-03-19** and immediate
+upgrade when upstream provides an image with zero High/Critical findings. See
+[ADR 018: time-bounded risk acceptance](../adr/018-candidate-search-projection.md#time-bounded-risk-acceptance-for-local-and-ci)
+for the owner, dates, full image digest, required PII canary/RLS controls and
+upgrade conditions. The eight High findings remain open and visible below.
+
 Initial check: 2026-12-18. Python client: `opensearch-py==3.2.0` (Apache-2.0),
 needed for the supported OpenSearch transport, bulk writes and scroll helpers.
 The lock file pins its transitive dependencies.
@@ -32,9 +39,9 @@ has not been attempted. Disabling the local security plugin does not remove its
 bundled vulnerable dependency from the image. No suppression or risk acceptance
 is implied by the local-only configuration.
 
-**Release blocker:** see the patched-image follow-up below for the current
-decision and candidate results. Full scanner JSON accompanies the issue handoff
-as attachments; functional test success is separate from the image scan gate.
+The following scans are historical evidence, not a clean vulnerability result.
+Full scanner JSON accompanies the issue handoff as attachments; the current
+local/CI risk decision is documented in ADR 018 above.
 
 Primary advisories: [Guava GHSA-xxph-c9ww-hj94](https://github.com/google/guava/security/advisories/GHSA-xxph-c9ww-hj94),
 [JLine GHSA-r2xf-8xr9-62gw](https://github.com/jline/jline3/security/advisories/GHSA-r2xf-8xr9-62gw),
@@ -43,7 +50,7 @@ Primary advisories: [Guava GHSA-xxph-c9ww-hj94](https://github.com/google/guava/
 ## Patched-image follow-up (2026-12-19)
 
 duthaho selected a patched image on DUTH-276; Phương-CTO handed that decision to
-DUTH-272. No risk acceptance was granted. A replacement must have **zero High and
+DUTH-272. At that stage no risk acceptance had been granted. A replacement must have **zero High and
 zero Critical findings**, be pinned by digest, then pass acceptance and CI before
 PR #98 leaves draft.
 
@@ -99,9 +106,10 @@ findings are:
 | CVE-2026-93451 | High | snappy-java 1.1.10.7 | 1 |
 | CVE-2026-150246 | High | shadow-utils 2:4.9-12.amzn2023.0.4 | 1 |
 
-**Outcome: blocked.** Neither latest stable candidate passes the required scan.
-Compose therefore retains its existing image while PR #98 stays draft. No image
-was promoted or findings suppressed. Replacement-image acceptance and
-`search-integration` must run once a qualifying patched candidate is available.
-The existing application implementation and its previously green checks at
-`bbd8695` are unchanged by this evidence-only follow-up.
+**Historical outcome:** neither latest stable candidate passed the scan, so the
+issue was blocked. duthaho subsequently accepted the 3.10.1 risks for local/CI
+under the conditions recorded in ADR 018. Compose now pins that accepted image
+by the full digest above; CI acceptance and hiring-e2e inherit the same pin.
+Replacement-image acceptance and `search-integration` must run when a qualifying
+patched candidate is available. No vulnerability findings are suppressed by this
+decision.
