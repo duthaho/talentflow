@@ -71,12 +71,14 @@ metadata is `UpdatedAt=2026-12-18T07:06:25Z`,
 `NextUpdate=2026-12-19T07:06:25Z`; Java DB is
 `UpdatedAt=2026-12-18T01:05:16Z`, `NextUpdate=2026-12-21T01:05:16Z`.
 `trivy image --download-db-only` completed before scanning; both databases were
-within their published validity windows at the check time (approximately 02:39 UTC).
-Scans ran sequentially against the available databases, without suppressions:
+within their published validity windows at the check time (approximately 02:41 UTC).
+Scans ran sequentially against the available databases. The final scans explicitly
+used `--ignorefile /dev/null`, bypassing the repository's pre-existing certifi
+exception; both reports contain zero suppressed findings:
 
 ```sh
 trivy image --timeout 15m --skip-db-update --skip-java-db-update \
-  --scanners vuln --severity HIGH,CRITICAL --exit-code 1 \
+  --ignorefile /dev/null --scanners vuln --severity HIGH,CRITICAL --exit-code 1 \
   --format json --output opensearch-2.19.9-trivy.json \
   opensearchproject/opensearch:2.19.9
 # Same arguments for 3.10.1; report: opensearch-3.10.1-recheck-trivy.json
