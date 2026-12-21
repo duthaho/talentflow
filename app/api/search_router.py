@@ -75,7 +75,10 @@ def search_actor(request: Request, actor: ActorContext = Depends(require("tenant
                 window_seconds=60,
             )
         except Exception:
-            raise HTTPException(503, "Search temporarily unavailable") from None
+            raise HTTPException(
+                503,
+                {"problem_type": "search-unavailable", "detail": "Search temporarily unavailable"},
+            ) from None
         if not decision.allowed:
             raise HTTPException(
                 429, "Rate limit exceeded", headers={"Retry-After": str(decision.retry_after)}

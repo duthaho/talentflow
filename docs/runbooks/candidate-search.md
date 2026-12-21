@@ -96,7 +96,10 @@ Postgres. Stale or foreign hits are omitted and increment
 Requests disable `_source` retrieval, suppress client HTTP/DB body instrumentation,
 and redact `q` from access logs and API spans. Do not enable OpenSearch slowlogs or
 client body logging. The actor's search bucket is separate from the list endpoint
-and uses `RATE_LIMIT_REQUESTS_PER_MINUTE` with the existing Redis limiter.
+and uses `RATE_LIMIT_REQUESTS_PER_MINUTE` with the existing Redis limiter. The
+global IP bucket still applies before authentication and flag evaluation; the actor
+bucket is an additional limit for permitted search requests. A failure of either
+search rate-limit check returns the same fixed `search-unavailable` 503.
 
 `search-unavailable` has a fixed 503 detail for an unreachable index, missing alias,
 timeout or failed shard. Key-service failures retain `key-service-unavailable`.

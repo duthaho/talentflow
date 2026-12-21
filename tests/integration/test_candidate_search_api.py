@@ -16,8 +16,11 @@ from tests.integration.test_tenant_rbac import bootstrap_tenant
 
 
 @pytest.fixture
-def api():
-    app = create_app("sqlite://", Settings(app_env="test", rate_limit_enabled=False))
+def api(request):
+    app = create_app(
+        "sqlite://",
+        Settings(app_env="test", rate_limit_enabled=getattr(request, "param", False)),
+    )
     state = SimpleNamespace(requests=[], unavailable=False, ids=[], matches={})
 
     def search(*, tenant_id, request):
@@ -202,14 +205,51 @@ def test_flag_off_tenant_a_on_tenant_b(api, tmp_path):
     )
 
 
+@pytest.mark.parametrize("api", [True], indirect=True)
 def test_own_rate_limit_bucket_per_authenticated_actor(api):
-    api.app.state.runtime_settings.rate_limit_enabled = True
     api.app.state.runtime_settings.rate_limit_requests_per_minute = 1
-    assert get(api).status_code == 200
+    first = get(api)
+    assert first.status_code == 200
+    assert "X-RateLimit-Remaining" in first.headers
     response = get(api)
     assert response.status_code == 429 and int(response.headers["Retry-After"]) > 0
     assert get(api, role="recruiter").status_code == 200
     assert api.client.get("/v1/candidate-cases", headers=api.headers).status_code == 200
+
+
+def test_unauthenticated_search_still_consumes_ip_limit():
+    app = create_app(
+        "sqlite://",
+        Settings(app_env="test", rate_limit_enabled=True, rate_limit_requests_per_minute=2),
+    )
+    with TestClient(app) as client:
+        responses = [client.get("/v1/candidate-search") for _ in range(5)]
+        assert [response.status_code for response in responses] == [403, 403, 429, 429, 429]
+        assert responses[2].json()["type"].endswith("#rate-limited")
+        assert int(responses[2].headers["Retry-After"]) > 0
+        # Both paths consume the same IP budget, even before authentication.
+        assert client.get("/v1/candidate-cases").status_code == 429
+
+
+@pytest.mark.parametrize("api", [True], indirect=True)
+@pytest.mark.parametrize("bucket", ["ip", "actor"])
+def test_search_limiter_failure_has_fixed_search_unavailable_problem(api, monkeypatch, bucket):
+    original = api.app.state.rate_limiter.consume
+
+    def consume(key, **kwargs):
+        actor_bucket = key.startswith("talentflow:rate-limit:candidate-search:")
+        if actor_bucket == (bucket == "actor"):
+            raise RuntimeError("private Redis connection details")
+        return original(key, **kwargs)
+
+    monkeypatch.setattr(api.app.state.rate_limiter, "consume", consume)
+    response = get(api)
+    assert response.status_code == 503
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json()["type"].endswith("#search-unavailable")
+    assert response.json()["detail"] == "Search temporarily unavailable"
+    assert "private" not in response.text
+    assert not api.state.requests
 
 
 def test_name_lookup_cap_and_truncation(api):
