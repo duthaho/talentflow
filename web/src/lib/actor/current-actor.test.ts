@@ -54,7 +54,7 @@ describe("getCurrentActor", () => {
         tenantName: "Acme",
         role: "interviewer",
         permissions: ["feedback:submit"],
-        features: { onboarding: false, webhooks: { enabled: true, deliveryPaused: false } },
+        features: { onboarding: false, search: false, webhooks: { enabled: true, deliveryPaused: false } },
       },
     });
     expect(fetchMock).toHaveBeenCalledOnce();
@@ -96,7 +96,14 @@ describe("toActor", () => {
 
   it("maps the server-evaluated webhook flags, including the flagd-outage fallback", () => {
     const outage = { onboarding: false, webhooks: { enabled: false, delivery_paused: true } };
-    expect(toActor({ ...ME, features: outage }, { email: "", name: "" }).features).toEqual({ onboarding: false, webhooks: { enabled: false, deliveryPaused: true } });
+    expect(toActor({ ...ME, features: outage }, { email: "", name: "" }).features).toEqual({ onboarding: false, search: false, webhooks: { enabled: false, deliveryPaused: true } });
+  });
+
+  it("shows search only when the API reports the release gate on", () => {
+    const features = (search?: boolean) => ({ onboarding: false, webhooks: { enabled: false, delivery_paused: false }, ...(search === undefined ? {} : { search }) });
+    expect(toActor({ ...ME, features: features(true) }, { email: "", name: "" }).features.search).toBe(true);
+    expect(toActor({ ...ME, features: features(false) }, { email: "", name: "" }).features.search).toBe(false);
+    expect(toActor({ ...ME, features: features() }, { email: "", name: "" }).features.search).toBe(false);
   });
 
   it("maps the server-evaluated onboarding gate", () => {
