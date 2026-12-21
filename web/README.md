@@ -106,7 +106,7 @@ The header search box ([DUTH-66](../docs/specs/DUTH-66.md)) shows for roles with
 - **The term never reaches the URL or history.** It lives in React state in `SearchProvider`, which the app layout keeps across client navigation, so results survive detail → back without a `?q=`. The input has no `name` and the form no `action`, so a native submit cannot add it either. A reload drops the term on purpose. Facet selections and the page cursor are kept the same way. `web/e2e/search.spec.ts` checks every URL the tab showed, `history.state` and the title during submit, filters, paging and back/forward.
 - **Facets** are multi-select with the counts the API returns. A selected value the latest answer no longer counts stays at 0 so it can be cleared. The recommendation facet shows only when the API returns it (`interview:manage`).
 - **States**: a term the browser rejects (under 2 or over 100 characters, more than 10 words, control characters) is never sent; `403`, `422` and `503` show the problem inline (retry for `503`); `404` says search is off; `name_match_truncated` asks for a narrower search. Emails show exactly as the API masked them.
-- **Until the API reports `features.search`**, `src/lib/search/contract.ts` reads a missing field as off, so the box stays hidden rather than showing for a flag-off tenant.
+- **An older API without `features.search`** (rolling deploy) reads as off in `src/lib/search/contract.ts`, so the box never shows for a flag-off tenant.
 
 ## Reports
 
