@@ -30,6 +30,31 @@ class SqlAlchemyCandidateRepository:
     def __init__(self, session: Session):
         self._session = session
 
+    def get_many(self, tenant_id: str, ids: list[str]) -> list[dict]:
+        rows = self._session.execute(
+            select(CandidateCaseRecord, Requisition)
+            .join(Requisition, Requisition.id == CandidateCaseRecord.requisition_id)
+            .where(
+                CandidateCaseRecord.tenant_id == tenant_id,
+                Requisition.tenant_id == tenant_id,
+                CandidateCaseRecord.id.in_(ids),
+                CandidateCaseRecord.anonymized_at.is_(None),
+            )
+        ).all()
+        opened = CandidatePiiVault(self._session).open_cases(tenant_id, [row[0] for row in rows])
+        items = {
+            record.id: dict(
+                id=record.id,
+                **opened[record.id],
+                stage=record.stage,
+                source=record.source,
+                created_at=record.created_at,
+                requisition=dict(id=req.id, title=req.title, department=req.department),
+            )
+            for record, req in rows
+        }
+        return [items[case_id] for case_id in ids if case_id in items]
+
     def get_detail(self, *, candidate_id: str, tenant_id: str) -> CandidateDetail | None:
         record = self._session.scalar(
             select(CandidateCaseRecord).where(

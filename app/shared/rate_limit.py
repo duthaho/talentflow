@@ -107,6 +107,13 @@ def install_rate_limit_middleware(
                 window_seconds=60,
             )
         except Exception:
+            if request.url.path == "/v1/candidate-search":
+                return problem_response(
+                    request,
+                    status=503,
+                    detail="Search temporarily unavailable",
+                    type_uri=problem_type("search-unavailable"),
+                )
             if request.url.path.startswith("/v1/public/"):
                 return problem_response(
                     request,

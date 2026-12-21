@@ -3,6 +3,22 @@ from contextlib import AbstractContextManager
 from typing import Protocol
 
 from app.modules.search.domain.document import CandidateSearchDocument
+from app.modules.search.domain.query import SearchHits, SearchRequest
+
+
+class CandidateSearchIndex(Protocol):
+    def search(self, *, tenant_id: str, request: SearchRequest) -> SearchHits: ...
+
+
+class NameMatcher(Protocol):
+    def ids_for_words(
+        self, tenant_id: str, words: tuple[str, ...], cap: int
+    ) -> tuple[dict, bool]: ...
+    def ids_for_email(self, tenant_id: str, email: str) -> frozenset[str]: ...
+
+
+class CandidateHydrator(Protocol):
+    def hydrate(self, tenant_id: str, ids: list[str]) -> list[dict]: ...
 
 
 class CandidateStateReader(Protocol):

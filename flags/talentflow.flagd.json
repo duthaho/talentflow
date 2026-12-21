@@ -93,6 +93,22 @@
         "createdAt": "2026-11-28",
         "expiresAt": "2027-02-26"
       }
+    },
+    "release.search.candidates": {
+      "state": "ENABLED",
+      "variants": {
+        "on": true,
+        "off": false
+      },
+      "defaultVariant": "on",
+      "metadata": {
+        "kind": "release",
+        "owner": "backend",
+        "issue": "DUTH-66",
+        "contextScope": "tenant",
+        "createdAt": "2026-12-21",
+        "expiresAt": "2027-02-26"
+      }
     }
   }
 }

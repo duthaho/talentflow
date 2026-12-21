@@ -116,6 +116,13 @@ ClamAV, or the API upstream is unavailable. No application is persisted when
 quota or malware scanning cannot complete. Retry later; a `429` includes
 `Retry-After`. A stale consent version returns `422`: reload and accept the text.
 
+## search-unavailable
+
+Candidate search returns `503` with the fixed detail `Search temporarily unavailable`
+when OpenSearch is unreachable, its read alias is missing, or a query times out or
+has failed shards. Query text, shard errors and index names are never returned.
+Other endpoints and API readiness remain independent of OpenSearch.
+
 ## key-service-unavailable
 
 PII key operations, including tenant key provisioning, fail closed with `503` and
