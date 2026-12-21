@@ -15,7 +15,8 @@ class Flag:
 WEBHOOKS_OUTBOUND = Flag("release.webhooks.outbound")
 WEBHOOKS_DELIVERY = Flag("ops.webhooks.delivery")
 ONBOARDING_SAGA = Flag("release.onboarding.saga")
-REGISTRY = (WEBHOOKS_OUTBOUND, WEBHOOKS_DELIVERY, ONBOARDING_SAGA)
+SEARCH_CANDIDATES = Flag("release.search.candidates")
+REGISTRY = (WEBHOOKS_OUTBOUND, WEBHOOKS_DELIVERY, ONBOARDING_SAGA, SEARCH_CANDIDATES)
 
 
 @dataclass(frozen=True)

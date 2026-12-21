@@ -13,6 +13,8 @@ from app.shared.observability import _redact_calendar_feed_span, configure_loggi
     [
         "/v1/candidate-cases?stage=screening&q=private%40example.test&limit=20&q=second",
         "/v1/candidate-cases?%71=private%40example.test&stage=screening",
+        "/v1/candidate-search?q=private%40example.test&stage=screening&q=second",
+        "/v1/candidate-search?%71=private%40example.test&stage=screening&q=second",
     ],
 )
 def test_configured_uvicorn_access_logger_redacts_formatted_arguments(target):
@@ -100,7 +102,8 @@ def test_collector_redacts_search_in_each_url_attribute():
 
 
 @pytest.mark.parametrize("semconv", ["", "http"])
-def test_instrumented_request_does_not_export_search_term(semconv):
+@pytest.mark.parametrize("path", ["/v1/candidate-cases", "/v1/candidate-search"])
+def test_instrumented_request_does_not_export_search_term(semconv, path):
     import os
     import subprocess
     import sys
@@ -128,7 +131,36 @@ assert any('REDACTED' in str(span.attributes) for span in spans)
 provider.shutdown()
 """
     subprocess.run(
-        [sys.executable, "-c", script],
+        [sys.executable, "-c", script.replace("/v1/candidate-cases", path)],
         env={**os.environ, "OTEL_SEMCONV_STABILITY_OPT_IN": semconv},
         check=True,
     )
+
+
+def test_opensearch_body_logging_and_db_statement_capture_disabled(caplog):
+    from opentelemetry.context import _SUPPRESS_INSTRUMENTATION_KEY, get_value
+
+    from app.modules.search.domain.query import SearchRequest, WordClause
+    from app.modules.search.infrastructure.opensearch import build_client
+    from app.modules.search.infrastructure.query_index import OpenSearchCandidateIndex
+    from app.modules.search.infrastructure.settings import SearchSettings
+
+    client = build_client(SearchSettings(app_env="test", opensearch_url="http://127.0.0.1:1"))
+    try:
+        for name in ("opensearch", "opensearchpy", "opensearchpy.trace", "urllib3"):
+            assert logging.getLogger(name).level == logging.WARNING
+            logging.getLogger(name).debug("PrivateName backend query body")
+
+        def send(**kwargs):
+            assert get_value(_SUPPRESS_INSTRUMENTATION_KEY)
+            assert kwargs["body"]["_source"] is False
+            return {"hits": {"hits": [], "total": {"value": 0}}}
+
+        client.search = send
+        OpenSearchCandidateIndex(client).search(
+            tenant_id="a", request=SearchRequest(clauses=(WordClause("PrivateName", frozenset()),))
+        )
+        assert "PrivateName" not in caplog.text
+        assert "db.statement" not in caplog.text
+    finally:
+        client.close()

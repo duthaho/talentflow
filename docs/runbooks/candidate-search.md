@@ -68,3 +68,43 @@ OpenSearch host binding is `127.0.0.1:${OPENSEARCH_PORT}`. Deployed adapters use
 `OPENSEARCH_URL`, `OPENSEARCH_USERNAME`, `OPENSEARCH_PASSWORD` and
 `OPENSEARCH_VERIFY_CERTS` (on by default). Keep credentials in environment/secret
 storage. The local unauthenticated configuration and residual risk are in ADR 018.
+
+## Candidate search API
+
+`GET /v1/candidate-search` requires `tenant:read` and the tenant flag
+`release.search.candidates` (off returns 404). Local flag definitions default on.
+The interview picker continues to use `/v1/candidate-cases`.
+
+`q` accepts 2–100 characters, at most ten name words, and no controls. Each word
+must match a whole name token in Postgres or fuzzy requisition text in OpenSearch.
+Name tokens retain the existing NFKC/casefold semantics; only requisition text is
+accent-insensitive and fuzzy. Email queries require `candidate:pii:read` and send
+only resolved IDs to OpenSearch. Per-word name lookups cap at 1,000 IDs; a response
+with `name_match_truncated: true` asks the caller to narrow the search.
+
+Repeat `stage`, `requisition_id`, `source`, `offer_status` or `recommendation`
+parameters to select multiple values. Recommendation filtering and aggregation
+require `interview:manage`. Facets apply every filter except their own; all inherit
+the authenticated tenant and text query. `created_from`/`created_to` are inclusive
+UTC dates. Results use `limit` (1–100) and an opaque `next_cursor`; resubmit the
+current query and filters when paging. Cursors contain only sort values, so changing
+filters while reusing a cursor cannot change tenant or permission scope.
+
+All names, requisitions, offer statuses and masked/full emails are hydrated from
+Postgres. Stale or foreign hits are omitted and increment
+`talentflow_search_stale_hits_total`; `total` and facets describe the index snapshot.
+Requests disable `_source` retrieval, suppress client HTTP/DB body instrumentation,
+and redact `q` from access logs and API spans. Do not enable OpenSearch slowlogs or
+client body logging. The actor's search bucket is separate from the list endpoint
+and uses `RATE_LIMIT_REQUESTS_PER_MINUTE` with the existing Redis limiter.
+
+`search-unavailable` has a fixed 503 detail for an unreachable index, missing alias,
+timeout or failed shard. Key-service failures retain `key-service-unavailable`.
+Neither search failure changes API readiness. The generated OpenAPI contract in
+`web/openapi.json` documents the request and response shapes.
+
+Run `bash scripts/verify_search.sh` for disposable real-service acceptance, including
+fixture T/N, scoped facets, a poisoned foreign hit, retention → outbox relay → broker
+→ worker → API removal, and a stop/restart of the test-owned OpenSearch container.
+The script records that container's handle as `DUTH66_TEST_OPENSEARCH_CONTAINER`
+for the outage test and tears down only its own Compose project.

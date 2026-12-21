@@ -98,7 +98,12 @@ def install_rate_limit_middleware(
     async def rate_limit(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if not enabled or request.method == "OPTIONS" or request.url.path in _EXEMPT_PATHS:
+        if (
+            not enabled
+            or request.method == "OPTIONS"
+            or request.url.path in _EXEMPT_PATHS
+            or request.url.path == "/v1/candidate-search"
+        ):
             return await call_next(request)
         try:
             decision = limiter.consume(

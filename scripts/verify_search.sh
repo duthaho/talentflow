@@ -29,6 +29,8 @@ export RABBITMQ_PORT="${RABBITMQ_PORT:-29474}"
 export RABBITMQ_MANAGEMENT_PORT="${RABBITMQ_MANAGEMENT_PORT:-29475}"
 export OPENBAO_PORT="${OPENBAO_PORT:-29476}"
 "${compose[@]}" up -d --wait --wait-timeout 240 postgres rabbitmq opensearch
+export DUTH66_TEST_OPENSEARCH_CONTAINER
+DUTH66_TEST_OPENSEARCH_CONTAINER="$("${compose[@]}" ps -q opensearch)"
 "${compose[@]}" up -d openbao
 "${compose[@]}" run --rm -T openbao-init
 "${compose[@]}" run --rm -T db-bootstrap
@@ -39,7 +41,7 @@ export DUTH66_TEST_OPENSEARCH_URL="http://127.0.0.1:${OPENSEARCH_PORT}"
 export DUTH66_TEST_RABBITMQ_URL="amqp://talentflow:talentflow@127.0.0.1:${RABBITMQ_PORT}/%2Ftalentflow"
 export DUTH66_TEST_STRICT=1
 uv run --python 3.13 alembic upgrade head
-uv run --python 3.13 python -m pytest tests/integration/test_search_projection.py tests/unit/test_search_projector.py tests/architecture --no-cov -rA --junitxml=output/search/results.xml
+uv run --python 3.13 python -m pytest tests/integration/test_search_projection.py tests/integration/test_search_api_real.py tests/integration/test_candidate_search_api.py tests/unit/test_search_projector.py tests/unit/test_candidate_search_query.py tests/architecture --no-cov -rA --junitxml=output/search/results.xml
 for ((round=1; round<=ac4_repeats; round++)); do
   echo "AC4 repetition ${round}/${ac4_repeats}: both tenant orders, update and erasure"
   uv run --python 3.13 python -m pytest tests/integration/test_search_projection.py \

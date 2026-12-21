@@ -111,6 +111,8 @@ def test_openapi_candidate_route_inventory():
     }
     assert inventory == {
         ("get", "/v1/candidate-cases"),
+        # Search has its own matrix in test_candidate_search_api.py.
+        ("get", "/v1/candidate-search"),
         ("post", "/v1/candidate-cases"),
         ("get", "/v1/candidate-cases/{candidate_case_id}"),
         ("patch", "/v1/candidate-cases/{candidate_case_id}/stage"),
@@ -325,6 +327,7 @@ def test_foreign_tenant_and_unauthenticated_route_inventory(created):
         assert "Nguyen" not in response.text
     for method, url, kwargs in [
         ("get", "/v1/candidate-cases", {}),
+        ("get", "/v1/candidate-search", {}),
         ("get", f"/v1/candidate-cases/{case_id}", {}),
         ("post", "/v1/candidate-cases", {"json": body}),
         (

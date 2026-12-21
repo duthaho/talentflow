@@ -303,6 +303,23 @@ export interface paths {
         patch: operations["transition_candidate_case_stage_v1_candidate_cases__candidate_case_id__stage_patch"];
         trace?: never;
     };
+    "/v1/candidate-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Candidates */
+        get: operations["search_candidates_v1_candidate_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/interviewers": {
         parameters: {
             query?: never;
@@ -983,6 +1000,26 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** CandidateSearchResponse */
+        CandidateSearchResponse: {
+            /** Facets */
+            facets: {
+                [key: string]: components["schemas"]["FacetBucket"][];
+            };
+            /** Items */
+            items: components["schemas"]["SearchItem"][];
+            /** Name Match Truncated */
+            name_match_truncated: boolean;
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Total */
+            total: number;
+        };
+        /**
+         * CandidateStage
+         * @enum {string}
+         */
+        CandidateStage: "applied" | "screening" | "interviewing" | "offer_pending_approval" | "offer_approved" | "offer_rejected" | "hired" | "rejected" | "withdrawn";
         /** CaseAuditEventItem */
         CaseAuditEventItem: {
             /** Action */
@@ -1139,6 +1176,15 @@ export interface components {
          */
         EventType: "candidate_case.created.v1" | "candidate_case.stage_changed.v1" | "candidate_case.erased.v1" | "interview.scheduled.v1" | "offer.created.v1";
         EventTypeList: components["schemas"]["EventType"][];
+        /** FacetBucket */
+        FacetBucket: {
+            /** Count */
+            count: number;
+            /** Label */
+            label?: string | null;
+            /** Value */
+            value: string;
+        };
         /** Features */
         Features: {
             /**
@@ -1536,6 +1582,40 @@ export interface components {
              * @default 86400
              */
             grace_period_seconds: number;
+        };
+        /** SearchItem */
+        SearchItem: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Email */
+            email: string;
+            /** First Name */
+            first_name: string;
+            /** Id */
+            id: string;
+            /** Last Name */
+            last_name: string;
+            /** Matched On */
+            matched_on: string[];
+            /** Offer Status */
+            offer_status: string | null;
+            requisition: components["schemas"]["SearchRequisition"];
+            /** Source */
+            source: string;
+            /** Stage */
+            stage: string;
+        };
+        /** SearchRequisition */
+        SearchRequisition: {
+            /** Department */
+            department: string;
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
         };
         SecretMetadata: {
             /** Format: date-time */
@@ -2697,6 +2777,71 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+        };
+    };
+    search_candidates_v1_candidate_search_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                stage?: components["schemas"]["CandidateStage"][] | null;
+                requisition_id?: string[] | null;
+                source?: ("staff" | "careers")[] | null;
+                offer_status?: ("none" | "pending_approval" | "approved" | "rejected")[] | null;
+                recommendation?: ("strong_hire" | "hire" | "no_hire" | "strong_no_hire")[] | null;
+                created_from?: string | null;
+                created_to?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: {
+                authorization?: string | null;
+                "X-Tenant-Id"?: string | null;
+                "X-Actor-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateSearchResponse"];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Feature disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Search or key service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
