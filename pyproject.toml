@@ -27,6 +27,7 @@ dependencies = [
   "openfeature-sdk==0.10.0",
   "openfeature-provider-flagd==0.6.1",
   "httpx>=0.28,<1.0",
+  "opensearch-py==3.2.0",
 ]
 
 [dependency-groups]
