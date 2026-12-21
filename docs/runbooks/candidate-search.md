@@ -19,6 +19,12 @@ are 0–99. The standard CI acceptance still covers all four AC4 cases once.
 
 ## Start, inspect and rebuild
 
+`GET /v1/me` reports `features.search` as true only when the tenant's
+`release.search.candidates` flag is enabled and the caller has `tenant:read`.
+It is false for interviewers and falls back to false if flag evaluation fails.
+The web uses this capability to show the search box; the search API enforces
+the flag and permissions on every request.
+
 `docker compose up -d search-worker` starts the projector and dependencies. First
 start automatically builds the index before consuming. Search uses APP database
 credentials; never give this worker a bypass URL or OpenBao credentials.

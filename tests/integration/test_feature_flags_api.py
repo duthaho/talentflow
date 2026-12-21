@@ -157,7 +157,9 @@ def test_api_actor_worker_agreement_and_outage(api, tmp_path, gate, delivery, ou
                 flagd_port=1,
             )
         )
-    state = client.get("/v1/me", headers=headers).json()["features"]["webhooks"]
+    features = client.get("/v1/me", headers=headers).json()["features"]
+    assert features["search"] is not outage
+    state = features["webhooks"]
     assert state == {
         "enabled": gate and not outage,
         "delivery_paused": not (gate and delivery and not outage),
@@ -182,6 +184,7 @@ def test_api_actor_worker_agreement_and_outage(api, tmp_path, gate, delivery, ou
             "release.webhooks.outbound",
             "ops.webhooks.delivery",
             "release.onboarding.saga",
+            "release.search.candidates",
         }
 
 

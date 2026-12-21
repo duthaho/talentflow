@@ -1,6 +1,11 @@
+import json
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from app.modules.feature_flags.application.flags import SEARCH_CANDIDATES
 from app.modules.identity.application.authentication import (
     AuthenticatedPrincipal,
     AuthenticationError,
@@ -70,9 +75,53 @@ def test_current_actor_returns_each_seeded_role_and_permissions() -> None:
                 "permissions": sorted(ROLE_PERMISSIONS[role]),
                 "features": {
                     "onboarding": True,
+                    "search": role != "interviewer",
                     "webhooks": {"enabled": True, "delivery_paused": False},
                 },
             }
+
+
+@pytest.mark.parametrize("enabled_tenant", [TENANT_ID, "other"])
+def test_current_actor_search_respects_tenant_flag_and_permissions(
+    tmp_path, enabled_tenant
+) -> None:
+    definitions = json.loads(Path("tests/fixtures/flags-on.json").read_text())
+    definitions["flags"][SEARCH_CANDIDATES.key].update(
+        defaultVariant="off",
+        targeting={"if": [{"in": [{"var": "tenant_id"}, [enabled_tenant]]}, "on", None]},
+    )
+    path = tmp_path / "flags.json"
+    path.write_text(json.dumps(definitions))
+    settings = oidc_settings().model_copy(
+        update={
+            "feature_flags_provider": "file",
+            "flagd_offline_flag_source_path": str(path),
+        }
+    )
+    app = create_app("sqlite://", settings)
+    with TestClient(app) as client:
+        seed_demo_users(app)
+        users = (*DEMO_USERS, ("auditor", "auditor@example.test", "auditor"))
+        with app.state.session_factory.begin() as session:
+            session.add(Tenant(id="other", name="Other", slug="other"))
+            session.add(User(id="auditor", email="auditor@example.test"))
+            session.add(Membership(tenant_id=TENANT_ID, user_id="auditor", role="auditor"))
+            for user_id, _, role in users:
+                session.add(Membership(tenant_id="other", user_id=user_id, role=role))
+        for tenant_id in (TENANT_ID, "other"):
+            app.state.token_validator = FakeValidator(
+                {
+                    user_id: AuthenticatedPrincipal(subject=user_id, tenant_id=tenant_id)
+                    for user_id, _, _ in users
+                }
+            )
+            for user_id, _, role in users:
+                response = client.get("/v1/me", headers={"Authorization": f"Bearer {user_id}"})
+                assert response.status_code == 200
+                assert response.headers["Cache-Control"] == "private, no-store"
+                assert response.json()["features"]["search"] is (
+                    tenant_id == enabled_tenant and role != "interviewer"
+                )
 
 
 def test_current_actor_rejects_missing_invalid_or_non_member_callers() -> None:

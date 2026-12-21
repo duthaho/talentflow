@@ -1192,6 +1192,11 @@ export interface components {
              * @default false
              */
             onboarding: boolean;
+            /**
+             * Search
+             * @default false
+             */
+            search: boolean;
             webhooks: components["schemas"]["WebhooksFeature"];
         };
         /** FeedbackResponse */

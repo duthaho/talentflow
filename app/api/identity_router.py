@@ -2,7 +2,12 @@ from fastapi import Depends, Request, Response
 
 from app.api.routing import APIRouter
 from app.api.schemas import CurrentActorResponse, Features, WebhooksFeature
-from app.modules.feature_flags.application.flags import ONBOARDING_SAGA, Context, webhooks_state
+from app.modules.feature_flags.application.flags import (
+    ONBOARDING_SAGA,
+    SEARCH_CANDIDATES,
+    Context,
+    webhooks_state,
+)
 from app.modules.identity.security import ROLE_PERMISSIONS, ActorContext, resolve_actor
 from app.modules.organization.persistence import Tenant, User
 from app.shared.database import SessionDep, forbidden
@@ -33,6 +38,10 @@ def get_current_actor(
         features=Features(
             onboarding=request.app.state.feature_flags.is_enabled(
                 ONBOARDING_SAGA, Context(actor.tenant_id, actor.role)
+            ),
+            search="tenant:read" in ROLE_PERMISSIONS[actor.role]
+            and request.app.state.feature_flags.is_enabled(
+                SEARCH_CANDIDATES, Context(actor.tenant_id, actor.role)
             ),
             webhooks=WebhooksFeature(enabled=state.enabled, delivery_paused=state.delivery_paused),
         ),

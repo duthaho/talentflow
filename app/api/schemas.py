@@ -29,6 +29,7 @@ class WebhooksFeature(BaseModel):
 class Features(BaseModel):
     model_config = ConfigDict(extra="forbid")
     onboarding: bool = False
+    search: bool = False
     webhooks: WebhooksFeature
 
 
