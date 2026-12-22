@@ -9,6 +9,7 @@ import { IdentityProviderUnavailableError } from "@/lib/auth/identity-provider";
 import { requireSession } from "@/lib/auth/session";
 import type { StoredSession } from "@/lib/auth/session-store";
 import { config } from "@/lib/config";
+import { searchEnabled } from "@/lib/search/contract";
 
 import { isPermission, type Actor } from "./actor";
 
@@ -37,6 +38,7 @@ export function toActor(me: CurrentActorResponse, session: Pick<StoredSession, "
     permissions: me.permissions.filter(isPermission),
     features: {
       onboarding: me.features.onboarding,
+      search: searchEnabled(me.features),
       webhooks: { enabled: me.features.webhooks.enabled, deliveryPaused: me.features.webhooks.delivery_paused },
     },
   };

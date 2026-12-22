@@ -38,10 +38,15 @@ export type Actor = {
 
 export type Features = {
   onboarding: boolean;
+  search: boolean;
   webhooks: { enabled: boolean; deliveryPaused: boolean };
 };
 
 export type FeatureName = { [K in keyof Features]: Features[K] extends { enabled: boolean } ? K : never }[keyof Features];
+
+export function canSearch(actor: Pick<Actor, "permissions" | "features">): boolean {
+  return actor.features.search && can(actor, "tenant:read");
+}
 
 export const ROLE_LABELS: Record<Role, string> = {
   tenant_admin: "Tenant admin",

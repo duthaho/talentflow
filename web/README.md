@@ -56,6 +56,7 @@ for the scheduling policy, reproduction command and DUTH-125 measurements.
 - `src/lib/offers/`, `src/components/offers/`: offer creation and the approval inbox (`/offers`)
 - `src/lib/candidates/`, `src/components/candidate-detail/`: candidate detail (`/candidates/{id}`)
 - `src/lib/reports/`, `src/components/reports/`: the pipeline reporting dashboard (`/reports`)
+- `src/lib/search/`, `src/components/search/`: the header candidate search box and results page (`/search`)
 
 ## Pipeline board
 
@@ -97,6 +98,15 @@ The offer read routes (DUTH-115) and candidate detail (DUTH-110) are specified b
 - **Schedule** (`interview:manage`): the dialog's candidate picker shows the first 20 candidates per stage in Screening or Interviewing (`GET /v1/candidate-cases?stage=…&limit=20`) and says "Showing N of M" when there are more. Typing 2 or more characters searches name and email on the server (`q=…`, one request per stage after a 300 ms debounce; only the latest response is applied), so any candidate in those stages can be found. The term is never written to the page URL. The dialog also loads the tenant's interviewers (`GET /v1/interviewers`, shown by email because users have no display name). It converts the local `datetime-local` value to an ISO instant before it sends `POST /v1/candidate-cases/{id}/interviews`. "All interviews" lists `GET /v1/interviews` and can filter by interviewer.
 - **My interviews and feedback** (`feedback:submit`): lists `GET /v1/interviews?interviewer=me`. The feedback form checks score, recommendation and comments (1–5000 characters, trimmed) before it calls `POST /v1/interviews/{id}/feedback`, then locks the row. The API enforces one feedback per interview. A 409 says feedback already exists and marks the row as submitted, and the form is not offered again.
 - **Calendar link** (`calendar:self`, [DUTH-109](../docs/specs/DUTH-109.md)): `GET /v1/calendar-subscriptions?interviewer=me` lists active links by id and dates only. "Generate link" posts an empty body, so the caller is the interviewer. The feed URL appears once, in a dialog with a copy button, and is held only in component state until the dialog closes. Revoke asks for confirmation; a 404 means the link is already gone and is treated as success.
+
+## Candidate search
+
+The header search box ([DUTH-66](../docs/specs/DUTH-66.md)) shows for roles with `tenant:read` while `/v1/me` reports `features.search` (the `release.search.candidates` flag); interviewers and flag-off tenants get no box. Submitting opens `/search`, which calls `GET /v1/candidate-search` with the term, the selected facets and the page cursor.
+
+- **The term never reaches the URL or history.** It lives in React state in `SearchProvider`, which the app layout keeps across client navigation, so results survive detail → back without a `?q=`. The input has no `name` and the form no `action`, so a native submit cannot add it either. A reload drops the term on purpose. Facet selections and the page cursor are kept the same way. `web/e2e/search.spec.ts` checks every URL the tab showed, `history.state` and the title during submit, filters, paging and back/forward.
+- **Facets** are multi-select with the counts the API returns. A selected value the latest answer no longer counts stays at 0 so it can be cleared. The recommendation facet shows only when the API returns it (`interview:manage`).
+- **States**: a term the browser rejects (under 2 or over 100 characters, more than 10 words, control characters) is never sent; `403`, `422` and `503` show the problem inline (retry for `503`); `404` says search is off; `name_match_truncated` asks for a narrower search. Emails show exactly as the API masked them.
+- **An older API without `features.search`** (rolling deploy) reads as off in `src/lib/search/contract.ts`, so the box never shows for a flag-off tenant.
 
 ## Reports
 

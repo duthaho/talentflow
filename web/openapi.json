@@ -1248,6 +1248,11 @@
             "title": "Onboarding",
             "type": "boolean"
           },
+          "search": {
+            "default": false,
+            "title": "Search",
+            "type": "boolean"
+          },
           "webhooks": {
             "$ref": "#/components/schemas/WebhooksFeature"
           }
