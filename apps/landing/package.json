@@ -34,14 +34,14 @@
     "@types/node": "22.20.8",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.3.1",
+    "@vitejs/plugin-react": "6.4.0",
     "eslint": "10.17.0",
     "eslint-config-next": "16.5.3",
     "jsdom": "31.3.0",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "vitest": "5.1.2",
-    "wrangler": "4.176.0"
+    "wrangler": "4.177.0"
   },
   "engines": {
     "node": ">=22.12"
